@@ -175,6 +175,41 @@ object DayLayout {
     /** The day's all-day events and timed ones running across it from another day. */
     fun allDay(day: LocalDate, occurrences: List<Occurrence>): List<Occurrence> =
         occurrences.filter { it.allDay && !it.firstDay.isAfter(day) && !it.lastDay.isBefore(day) }.sortedWith(compareBy({ it.firstDay }, { it.title }))
+
+    /**
+     * The rows of all-day events the area above the hours shows before it scrolls. The owner
+     * asked for all of them, up to ten, then a scroll as on the laptop: the week used to keep
+     * three lines and count the rest as "+N", and the day stacked every one, so a busy day pushed
+     * the hours off the screen.
+     */
+    const val ALL_DAY_ROWS = 10
+
+    /** The all-day area over [rows] rows of chips: [shown] of them on screen, and whether the rest [scrolls]. */
+    data class AllDayArea(val rows: Int, val shown: Int, val scrolls: Boolean) {
+        /**
+         * Its height, rows [lane] tall with [gap] between: the rows on screen, and when it scrolls
+         * half of the next one under them, so that the cut chip shows there's more.
+         */
+        fun height(lane: Float, gap: Float): Float = span(shown, lane, gap) + if (scrolls) gap + lane / 2 else 0f
+
+        /** The height of every row, to scroll through. */
+        fun contentHeight(lane: Float, gap: Float): Float = span(rows, lane, gap)
+
+        private fun span(n: Int, lane: Float, gap: Float) = if (n == 0) 0f else n * lane + (n - 1) * gap
+    }
+
+    /** The area for [rows] rows: every one up to [ALL_DAY_ROWS], the rest to scroll to. */
+    fun allDayArea(rows: Int): AllDayArea = AllDayArea(rows, minOf(rows, ALL_DAY_ROWS), rows > ALL_DAY_ROWS)
+
+    /**
+     * The week's all-day events as bars across the days they cover, each on the first line free
+     * ([MonthLayout.week]), with no limit on lines: none is left out for a "+N".
+     */
+    fun allDayWeek(days: List<LocalDate>, occurrences: List<Occurrence>): MonthLayout.Week =
+        MonthLayout.week(days, occurrences.filter { it.allDay }, lanes = Int.MAX_VALUE)
+
+    /** The lines a week's all-day bars take. */
+    fun rows(week: MonthLayout.Week): Int = (week.bars.maxOfOrNull { it.lane } ?: -1) + 1
 }
 
 /** The year view: which calendar's colour tints each day (One Calendar and the laptop's year). */

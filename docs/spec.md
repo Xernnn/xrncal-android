@@ -103,6 +103,11 @@ the left. That is what this app draws: seven columns from the chosen first day o
 header with each day's weekday, number and lunar date, the all-day row, and the hour grid.
 One Calendar has no 3-day view, so neither has this app.
 
+**The all-day row** (week and day) shows every all-day event in full, with no `+N`: a span is one
+bar across its days, each event on the first line free. The row is as tall as its lines, up to
+ten; past ten it scrolls within itself, as the laptop's does, half of the eleventh line showing
+under the tenth (since 2026-12-01; it was three lines and `+N` in the week).
+
 **Day view.** One day's time grid: hour labels on the left, the all-day row on top, events side
 by side where they overlap, a line at the current time. Swipe left and right between days.
 

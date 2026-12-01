@@ -32,14 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xern.xrncal.domain.ClockMinutes
 import com.xern.xrncal.domain.DayLayout
-import com.xern.xrncal.domain.MonthLayout
 import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.domain.WeekStart
 import java.time.Instant
@@ -49,6 +47,7 @@ import java.time.LocalDate
 // leaving the rest of the width to the events.
 private val GUTTER = 30.dp
 private val ALL_DAY_LANE = 22.dp
+private val ALL_DAY_GAP = 2.dp
 
 /**
  * The week and day views, as One Calendar and the laptop draw them: the days' headers (the
@@ -244,30 +243,39 @@ private fun DayLunar(d: LocalDate, style: androidx.compose.ui.text.TextStyle) {
     }
 }
 
-/** All-day events and spans: bars across the days they cover (the week), or one under another (a day). */
+/**
+ * All-day events and spans: bars across the days they cover (the week), or one under another (a
+ * day). Every one shows in full, the area as tall as its rows up to ten; more scroll within it
+ * (DayLayout.allDayArea).
+ */
 @Composable
 private fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, look: Look, onEvent: (Occurrence) -> Unit) {
-    val ink = LocalInk.current
+    val scroll = rememberScrollState()
     val allDay = occurrences.filter { it.allDay }
         .filter { o -> days.any { !o.firstDay.isAfter(it) && !o.lastDay.isBefore(it) } }
     if (allDay.isEmpty()) return
     if (days.size == 1) {
-        Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (o in DayLayout.allDay(days.single(), allDay)) AllDayChip(o, look, onEvent, Modifier.fillMaxWidth())
+        val list = DayLayout.allDay(days.single(), allDay)
+        val area = DayLayout.allDayArea(list.size)
+        Column(
+            Modifier.fillMaxWidth().padding(start = GUTTER, end = 8.dp, top = 4.dp, bottom = 4.dp)
+                .height(area.height(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(ALL_DAY_GAP),
+        ) {
+            for (o in list) AllDayChip(o, look, onEvent, Modifier.fillMaxWidth())
         }
         return
     }
-    val week = MonthLayout.week(days, allDay, lanes = 3)
-    val lanes = (week.bars.maxOfOrNull { it.lane } ?: 0) + 1
+    val week = DayLayout.allDayWeek(days, allDay)
+    val area = DayLayout.allDayArea(DayLayout.rows(week))
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Spacer(Modifier.width(GUTTER))
-        BoxWithConstraints(Modifier.weight(1f).height(ALL_DAY_LANE * lanes + 2.dp * (lanes - 1) + if (week.more.any { it > 0 }) 14.dp else 0.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).height(area.height(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp)) {
             val col = maxWidth / days.size
-            for (b in week.bars) {
-                AllDayChip(b.occurrence, look, onEvent, Modifier.offset(x = col * b.from + 1.dp, y = (ALL_DAY_LANE + 2.dp) * b.lane).width(col * (b.to - b.from + 1) - 2.dp))
-            }
-            week.more.forEachIndexed { i, n ->
-                if (n > 0) Text("+$n", style = type(10, FontWeight.Medium, ink.muted), textAlign = TextAlign.Center, modifier = Modifier.offset(x = col * i, y = (ALL_DAY_LANE + 2.dp) * lanes).width(col))
+            Box(Modifier.fillMaxWidth().verticalScroll(scroll).height(area.contentHeight(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp)) {
+                for (b in week.bars) {
+                    AllDayChip(b.occurrence, look, onEvent, Modifier.offset(x = col * b.from + 1.dp, y = (ALL_DAY_LANE + ALL_DAY_GAP) * b.lane).width(col * (b.to - b.from + 1) - 2.dp))
+                }
             }
         }
     }
