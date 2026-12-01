@@ -7,8 +7,10 @@ calendars from the same CalDAV server, so an event made on one shows on the othe
 Jetpack Compose, minimum Android 12.
 
 **Status:** in daily use: since 1.0.0 (26 Nov 2026) it has replaced One Calendar on the owner's
-phone, and 1.1 brought the agenda widget's day chips. [docs/spec.md](docs/spec.md) says what each
-phase holds, what is left for later, and which of One Calendar's layouts it copies.
+phone, 1.1 brought the agenda widget's day chips, and 1.2.0 brought "This and following" edits,
+a sync that can no longer empty the phone, and reminders that ring on time when the server is slow.
+[docs/spec.md](docs/spec.md) says what each phase holds, what is left for later, and which of One
+Calendar's layouts it copies.
 
 ## What it does
 
@@ -55,9 +57,11 @@ then the principal's calendar home), keeps each event's iCalendar text as the se
 sends changes back with `If-Match`, so it never writes over an edit made elsewhere: that becomes a
 conflict to settle with "Keep mine" or "Keep theirs". It works offline and sends what changed when
 the server is back. Only a real calendar list removes a calendar: one the server refuses, or one
-that would remove them all, fails the sync instead, and a calendar holding unsent changes stays. Sync runs on opening the app, after each change and every 30 minutes in the
-background (Options sets the interval). A calendar colour picked on the phone is written to the
-server as Apple's `calendar-color` (PROPPATCH), which the laptop reads too. The password is kept sealed with an Android Keystore key.
+that would remove them all, fails the sync instead, and a calendar holding unsent changes stays.
+Sync runs on opening the app, after each change and every 30 minutes in the background (Options
+sets the interval). A calendar colour picked on the phone is written to the server as Apple's
+`calendar-color` (PROPPATCH), which the laptop reads too. The password is kept sealed with an
+Android Keystore key.
 
 xrncal on the laptop and this app agree on what they write: events in their own time zone with a
 `VTIMEZONE`, reminders as `VALARM`s (as in One Calendar, an event without one never rings; the
