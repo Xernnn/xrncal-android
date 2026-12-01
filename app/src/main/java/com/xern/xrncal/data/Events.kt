@@ -90,7 +90,7 @@ class EventRepository(
         val cals = store.calendars().filter { !onlyShown || it.shown }.map { it.id }
         val lo = from.atStartOfDay(z).toInstant().toEpochMilli() - DAY
         val hi = to.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli() + DAY
-        // Options' history: events over before it are not shown (One Calendar keeps three years).
+        // Options' history: events over before it are not shown (every year by default, as on the laptop).
         val cutoff = settings().historyYears.takeIf { it > 0 }?.let { clock().atZone(z).minusYears(it.toLong()).toInstant().toEpochMilli() } ?: Long.MIN_VALUE
         val rows = store.inRange(cals, maxOf(lo, cutoff), hi)
         // A series running on past the history shows none of its dates before it either.

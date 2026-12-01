@@ -17,7 +17,8 @@ import org.junit.Test
 class SearchTest {
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
     private val now = Instant.parse("2026-11-24T01:00:00Z")
-    private var settings = Settings()
+    // Three years of history, the shortest choice the tests below look past.
+    private var settings = Settings(historyYears = 3)
     private val store = MemoryCalendarStore()
     private val events = EventRepository(store, { settings }, { zone }, { now })
 
