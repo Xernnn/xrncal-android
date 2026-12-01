@@ -230,6 +230,43 @@ fun DayPreview() = Themed(dark = true) {
     }
 }
 
+// ---- a busy all-day row: every event in full, ten rows, then a scroll ----
+
+private val BUSY_DAY: List<Occurrence> by lazy {
+    val cals = listOf("work", "home", "family", "phone")
+    listOf(
+        "Sports day", "Book fair", "Bin night", "Pay day", "Library returns", "School photos",
+        "Plumber window", "Office closed", "Rent due", "Recital", "Market", "Swap meet",
+    ).mapIndexed { i, t -> allDay(t, cals[i % cals.size], "2026-11-25") }
+}
+
+@Composable
+private fun AllDayWeek(extra: List<Occurrence>) = Themed(dark = true) {
+    val week = (0L until 7L).map { LocalDate.of(2026, 11, 23).plusDays(it) }
+    Column(Modifier.fillMaxSize()) {
+        Bar("November", "week 48")
+        TimeGridPage(week, between(week.first(), week.last()) + extra, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp)
+    }
+}
+
+@Preview(name = "Week, twelve all-day", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekBusyAllDayPreview() = AllDayWeek(BUSY_DAY + allDay("Hội chợ (made up)", "family", "2026-11-24", "2026-11-26"))
+
+@Preview(name = "Week, three all-day", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekThreeAllDayPreview() = AllDayWeek(BUSY_DAY.take(3))
+
+@Preview(name = "Day, twelve all-day", widthDp = 400, heightDp = 860)
+@Composable
+fun DayBusyAllDayPreview() = Themed(dark = true) {
+    val day = LocalDate.of(2026, 11, 25)
+    Column(Modifier.fillMaxSize()) {
+        Bar("Wednesday 25", "November")
+        TimeGridPage(listOf(day), between(day, day) + BUSY_DAY, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp)
+    }
+}
+
 @Preview(name = "Editor, conflict", widthDp = 400, heightDp = 860)
 @Composable
 fun ConflictPreview() = Themed(dark = true) {

@@ -97,6 +97,69 @@ class LayoutsTest {
         assertEquals(2, w.more[1])
     }
 
+    // The day and week grids' all-day area, as the phone draws it: 22 dp rows 2 dp apart.
+    private val lane = 22f
+    private val gap = 2f
+
+    @Test
+    fun aWeekShowsEveryAllDayEventInFullUpToTenRowsAndScrollsTheRest() {
+        // Twelve all-day events on the Tuesday: before, three lines and "+9" under them.
+        val twelve = (1..12).map { allDay("Holiday %02d".format(it), "2026-11-24") }
+        val w = DayLayout.allDayWeek(week, twelve)
+        assertEquals(12, w.bars.size)
+        assertEquals(List(7) { 0 }, w.more)
+        assertEquals((0 until 12).toList(), w.bars.map { it.lane }.sorted())
+        val area = DayLayout.allDayArea(DayLayout.rows(w))
+        assertEquals(DayLayout.AllDayArea(rows = 12, shown = 10, scrolls = true), area)
+        // Ten rows on screen, and the eleventh cut through so that it shows there's more.
+        val ten = 10 * lane + 9 * gap
+        assertEquals(ten + gap + lane / 2, area.height(lane, gap), 0f)
+        // All twelve are there to scroll to.
+        assertEquals(12 * lane + 11 * gap, area.contentHeight(lane, gap), 0f)
+    }
+
+    @Test
+    fun aWeekWithThreeAllDayEventsIsThreeRowsTall() {
+        val three = (1..3).map { allDay("Holiday $it", "2026-11-24") }
+        val w = DayLayout.allDayWeek(week, three)
+        assertEquals(3, w.bars.size)
+        assertEquals(List(7) { 0 }, w.more)
+        val area = DayLayout.allDayArea(DayLayout.rows(w))
+        assertEquals(DayLayout.AllDayArea(rows = 3, shown = 3, scrolls = false), area)
+        assertEquals(3 * lane + 2 * gap, area.height(lane, gap), 0f)
+        assertEquals(area.height(lane, gap), area.contentHeight(lane, gap), 0f)
+    }
+
+    @Test
+    fun aWeeksAllDayRowsCountItsLinesNotItsEvents() {
+        // A trip across Monday to Wednesday and two days off on Thursday and Friday share the top
+        // line; three more on the Tuesday stack under the trip.
+        val trip = allDay("Trip", "2026-11-23", "2026-11-25")
+        val off = listOf(allDay("Off", "2026-11-26"), allDay("Off too", "2026-11-27"))
+        val tuesday = (1..3).map { allDay("T$it", "2026-11-24") }
+        val w = DayLayout.allDayWeek(week, listOf(trip) + off + tuesday)
+        assertEquals(6, w.bars.size)
+        assertEquals(4, DayLayout.rows(w))
+        assertEquals(listOf(0 to 2), w.bars.filter { it.occurrence.title == "Trip" }.map { it.from to it.to })
+        // Timed events stay on the hours.
+        assertEquals(0, DayLayout.rows(DayLayout.allDayWeek(week, listOf(timed("Lunch", "2026-11-24", "05:00", "06:00")))))
+    }
+
+    @Test
+    fun aDayShowsUpToTenAllDayEventsAndScrollsTheRest() {
+        val day = d("2026-11-24")
+        val twelve = (1..12).map { allDay("Holiday %02d".format(it), "2026-11-24") }
+        val all = DayLayout.allDay(day, twelve)
+        assertEquals(12, all.size)
+        // Before, the twelve stood one under another and pushed the hours off the screen.
+        assertEquals(DayLayout.AllDayArea(rows = 12, shown = 10, scrolls = true), DayLayout.allDayArea(all.size))
+        assertEquals(DayLayout.AllDayArea(rows = 3, shown = 3, scrolls = false), DayLayout.allDayArea(DayLayout.allDay(day, twelve.take(3)).size))
+        // Exactly ten fit without scrolling.
+        assertEquals(DayLayout.AllDayArea(rows = 10, shown = 10, scrolls = false), DayLayout.allDayArea(10))
+        assertEquals(DayLayout.AllDayArea(rows = 0, shown = 0, scrolls = false), DayLayout.allDayArea(0))
+        assertEquals(0f, DayLayout.allDayArea(0).height(lane, gap), 0f)
+    }
+
     @Test
     fun theListGroupsEachEventUnderEveryDayItCoversLeavingOutEmptyDays() {
         val trip = allDay("Trip", "2026-11-25", "2026-11-26")
