@@ -477,10 +477,10 @@ One Calendar's Options list, each a page:
 - **Theme**: item 1.
 - **Reminders**: the defaults for timed and all-day events; notifications: hide details on the
   lock screen, the snooze length, and Android's notification settings for the app.
-- **Synchronisation**: history (how far back events are shown and searched: 1, 2, 3 (the
-  default, as One Calendar), 5 years or all; the phone still keeps the older ones' text, so the
-  sync needs no new rules), and the automatic interval (15 minutes to 6 hours; 30 minutes by
-  default, as in phase 1). Under them **Autostart** (On or Off, where the phone says) and
+- **Synchronisation**: history (how far back events are shown and searched: 1, 2, 3, 5 years or
+  all, the default, as the laptop shows every year, where One Calendar keeps three; the phone
+  keeps every event's text either way, so the sync needs no new rules), and the automatic
+  interval (15 minutes to 6 hours; 30 minutes by default, as in phase 1). Under them **Autostart** (On or Off, where the phone says) and
   **Battery** (Unrestricted or Optimised, xrnimg's row), each opening its switch.
 - **Time zone**: use the phone's (the default), or a chosen zone the app shows everything in.
 - **Widget options**: item 12.
