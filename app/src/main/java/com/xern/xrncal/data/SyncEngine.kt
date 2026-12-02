@@ -255,15 +255,14 @@ class SyncEngine(
             removed = stored.values.filter { it.hrefKey !in listed }.mapNotNull { it.href }
         }
         var taken = 0
-        if (changed.isNotEmpty()) {
-            for (item in dav.multiget(cal.id, changed.map { it.href })) {
-                val ics = item.ics ?: continue
-                // A resource with no event in it (a task in a mixed collection) isn't this app's to show.
-                if (!ics.contains("BEGIN:VEVENT", ignoreCase = true)) continue
-                if (store.applyServer(cal.id, item.href, item.etag, ics)) taken++
-            }
+        // A multiget's worth at a time, each batch kept in one step, so the open views read the
+        // store again once per batch: once per event, a first sync made them read 8,000 times.
+        for (batch in changed.chunked(OkCalDav.MULTIGET_BATCH)) {
+            // A resource with no event in it (a task in a mixed collection) isn't this app's to show.
+            val events = dav.multiget(cal.id, batch.map { it.href }).filter { it.ics?.contains("BEGIN:VEVENT", ignoreCase = true) == true }
+            taken += store.applyServer(cal.id, events)
         }
-        for (href in removed) store.removeGone(cal.id, href)
+        store.removeGone(cal.id, removed)
         val token = when {
             delta != null -> delta.token
             else -> CalendarEntity.NO_SYNC_COLLECTION
