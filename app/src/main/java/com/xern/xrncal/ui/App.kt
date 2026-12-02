@@ -86,9 +86,6 @@ sealed interface Screen {
     data object Accounts : Screen
 }
 
-/** Pagers start in the middle of this many pages each way: a hundred years of months. */
-private const val MID = 1200
-
 /** The first day of the week: Settings', or the phone's when it is one of the three offered. */
 fun firstDayOf(choice: DayOfWeek?): DayOfWeek =
     choice ?: WeekFields.of(Locale.getDefault()).firstDayOfWeek.takeIf { it in WeekStart.CHOICES } ?: DayOfWeek.MONDAY
@@ -224,13 +221,13 @@ fun App(graph: Graph) {
                 key(view, firstDay, anchorState.turn) {
                     when (view) {
                         View.MONTH -> {
-                            val pager = rememberPagerState(initialPage = MID + ChronoUnit.MONTHS.between(months, YearMonth.from(anchor)).toInt()) { 2 * MID }
-                            Follow(pager, anchorState) { p -> anchor = months.plusMonths((p - MID).toLong()).let { if (it == YearMonth.from(today)) today else it.atDay(1) } }
-                            title = Format.month(months.plusMonths((pager.currentPage - MID).toLong()), today)
+                            val pager = rememberPagerState(initialPage = Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(anchor)))) { 2 * Pages.MONTHS }
+                            Follow(pager, anchorState) { p -> anchor = months.plusMonths((p - Pages.MONTHS).toLong()).let { if (it == YearMonth.from(today)) today else it.atDay(1) } }
+                            title = Format.month(months.plusMonths((pager.currentPage - Pages.MONTHS).toLong()), today)
                             subtitle = null
-                            todayAction = { scope.launch { pager.animateScrollToPage(MID + ChronoUnit.MONTHS.between(months, YearMonth.from(today)).toInt()) } }
+                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(today)))) } }
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
-                                val ym = months.plusMonths((page - MID).toLong())
+                                val ym = months.plusMonths((page - Pages.MONTHS).toLong())
                                 val grid = MonthLayout.weeks(ym, firstDay)
                                 val list = occurrences(graph, grid.first().first(), grid.last().last(), revision, settings.holidays)
                                 MonthPage(ym, firstDay, list, look, onDay = { d ->
@@ -243,13 +240,13 @@ fun App(graph: Graph) {
                             }
                         }
                         View.LIST -> {
-                            val pager = rememberPagerState(initialPage = MID + ChronoUnit.MONTHS.between(months, YearMonth.from(anchor)).toInt()) { 2 * MID }
-                            val ym = months.plusMonths((pager.currentPage - MID).toLong())
+                            val pager = rememberPagerState(initialPage = Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(anchor)))) { 2 * Pages.MONTHS }
+                            val ym = months.plusMonths((pager.currentPage - Pages.MONTHS).toLong())
                             title = Format.month(ym, today)
                             subtitle = null
                             var from by remember { mutableStateOf(anchor) }
                             Follow(pager, anchorState) { p ->
-                                val m = months.plusMonths((p - MID).toLong())
+                                val m = months.plusMonths((p - Pages.MONTHS).toLong())
                                 val start = if (m == YearMonth.from(today)) today else m.atDay(1)
                                 if (YearMonth.from(from) != m) from = start
                                 anchor = start
@@ -259,11 +256,11 @@ fun App(graph: Graph) {
                             LaunchedEffect(from) { listState.scrollToItem(0) }
                             todayAction = {
                                 from = today
-                                scope.launch { pager.animateScrollToPage(MID + ChronoUnit.MONTHS.between(months, YearMonth.from(today)).toInt()) }
+                                scope.launch { pager.animateScrollToPage(Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(today)))) }
                             }
                             Column {
                                 HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
-                                    val m = months.plusMonths((page - MID).toLong())
+                                    val m = months.plusMonths((page - Pages.MONTHS).toLong())
                                     val grid = MonthLayout.weeks(m, firstDay, rows = null)
                                     MiniMonth(m, firstDay, occurrences(graph, grid.first().first(), grid.last().last(), revision, settings.holidays), look) { d -> from = d }
                                 }
@@ -271,28 +268,28 @@ fun App(graph: Graph) {
                             }
                         }
                         View.WEEK -> {
-                            val pager = rememberPagerState(initialPage = MID + ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(anchor, firstDay)).toInt()) { 2 * MID }
-                            Follow(pager, anchorState) { p -> anchor = weeks.plusWeeks((p - MID).toLong()).let { if (WeekStart.startOfWeek(today, firstDay) == it) today else it } }
-                            val start = weeks.plusWeeks((pager.currentPage - MID).toLong())
+                            val pager = rememberPagerState(initialPage = Pages.of(Pages.WEEKS, ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(anchor, firstDay)))) { 2 * Pages.WEEKS }
+                            Follow(pager, anchorState) { p -> anchor = weeks.plusWeeks((p - Pages.WEEKS).toLong()).let { if (WeekStart.startOfWeek(today, firstDay) == it) today else it } }
+                            val start = weeks.plusWeeks((pager.currentPage - Pages.WEEKS).toLong())
                             title = Format.month(YearMonth.from(start.plusDays(3)), today)
                             subtitle = "week ${WeekStart.isoWeekOfRow(start)}"
-                            todayAction = { scope.launch { pager.animateScrollToPage(MID + ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(today, firstDay)).toInt()) } }
+                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.of(Pages.WEEKS, ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(today, firstDay)))) } }
                             // Opened at the day's start (08:00), as One Calendar.
                             val scroll = rememberDayStartScroll(with(density) { (hourHeight * settings.dayStart).roundToPx() })
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
-                                val d0 = weeks.plusWeeks((page - MID).toLong())
+                                val d0 = weeks.plusWeeks((page - Pages.WEEKS).toLong())
                                 val week = (0L until 7L).map { d0.plusDays(it) }
                                 TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart)
                             }
                         }
                         View.YEAR -> {
-                            val pager = rememberPagerState(initialPage = MID + (anchor.year - today.year)) { 2 * MID }
-                            Follow(pager, anchorState) { p -> anchor = (today.year + p - MID).let { y -> if (y == today.year) today else LocalDate.of(y, 1, 1) } }
-                            title = "${today.year + pager.currentPage - MID}"
+                            val pager = rememberPagerState(initialPage = Pages.of(Pages.YEARS, (anchor.year - today.year).toLong())) { 2 * Pages.YEARS }
+                            Follow(pager, anchorState) { p -> anchor = (today.year + p - Pages.YEARS).let { y -> if (y == today.year) today else LocalDate.of(y, 1, 1) } }
+                            title = "${today.year + pager.currentPage - Pages.YEARS}"
                             subtitle = null
-                            todayAction = { scope.launch { pager.animateScrollToPage(MID) } }
+                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.YEARS) } }
                             HorizontalPager(pager, beyondViewportPageCount = 0) { page ->
-                                val y = today.year + page - MID
+                                val y = today.year + page - Pages.YEARS
                                 val list = occurrences(graph, LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31), revision, settings.holidays)
                                 YearPage(y, firstDay, list, look) { d ->
                                     anchor = d
@@ -301,16 +298,16 @@ fun App(graph: Graph) {
                             }
                         }
                         View.DAY -> {
-                            val pager = rememberPagerState(initialPage = MID + ChronoUnit.DAYS.between(days, anchor).toInt()) { 2 * MID }
-                            Follow(pager, anchorState) { p -> anchor = days.plusDays((p - MID).toLong()) }
-                            val shown = days.plusDays((pager.currentPage - MID).toLong())
+                            val pager = rememberPagerState(initialPage = Pages.of(Pages.DAYS, ChronoUnit.DAYS.between(days, anchor))) { 2 * Pages.DAYS }
+                            Follow(pager, anchorState) { p -> anchor = days.plusDays((p - Pages.DAYS).toLong()) }
+                            val shown = days.plusDays((pager.currentPage - Pages.DAYS).toLong())
                             title = Format.dayTitle(shown, today)
                             subtitle = Format.month(YearMonth.from(shown), today)
-                            todayAction = { scope.launch { pager.animateScrollToPage(MID + ChronoUnit.DAYS.between(days, today).toInt()) } }
+                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.of(Pages.DAYS, ChronoUnit.DAYS.between(days, today))) } }
                             // Opened at the day's start (08:00), as One Calendar.
                             val scroll = rememberDayStartScroll(with(density) { (hourHeight * settings.dayStart).roundToPx() })
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
-                                val d = days.plusDays((page - MID).toLong())
+                                val d = days.plusDays((page - Pages.DAYS).toLong())
                                 TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart)
                             }
                         }

@@ -33,3 +33,19 @@ class Anchor(start: LocalDate) {
         if (turn == this.turn) follow()
     }
 }
+
+/**
+ * How many pages each view's pager has either way of the period it was made at. A pager is lazy,
+ * so its length costs nothing: a hundred years of months, weeks and days, and more of years. The
+ * day view had the months' 1,200 pages, three years and four months, so it couldn't reach a
+ * calendar's first days, and a day further off asked for a page before its first.
+ */
+object Pages {
+    const val MONTHS = 1200
+    const val WEEKS = 5218
+    const val DAYS = 36525
+    const val YEARS = 1200
+
+    /** The page [offset] periods from the middle of a pager of [mid] pages each way, held within it. */
+    fun of(mid: Int, offset: Long): Int = (mid + offset).coerceIn(0L, 2L * mid - 1).toInt()
+}
