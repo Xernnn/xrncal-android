@@ -66,11 +66,11 @@ data class Settings(
 
     // Views.
     val monthPopup: Boolean = true,
-    /** The hour the day and week grids open at. */
-    val dayStart: Int = 8,
+    /** The hour the day and week grids open at: 07:00, as on the laptop (08:00 until settings version 5). */
+    val dayStart: Int = 7,
     val hourSize: HourSize = HourSize.MEDIUM,
-    /** Shown under each hour in the day and week gutters; null for none. */
-    val secondZone: String? = "Asia/Ho_Chi_Minh",
+    /** Shown under each hour in the day and week gutters; null for none, as on the laptop (Ho Chi Minh until version 5). */
+    val secondZone: String? = null,
     /** First in the editor's zone list. */
     val preferredZones: List<String> = listOf("Asia/Ho_Chi_Minh"),
     /**
@@ -137,8 +137,15 @@ data class Settings(
 
 /** What changes when settings saved by an older version are read. */
 object SettingsMigration {
-    /** 1: 0.1.0, which saved every setting whenever one changed. 2: phase 2. 3: xrncal's colours. 4: all history. */
-    const val VERSION = 4
+    /**
+     * 1: 0.1.0, which saved every setting whenever one changed. 2: phase 2. 3: xrncal's colours.
+     * 4: all history. 5: the laptop's day start and no second zone, for new installs only.
+     */
+    const val VERSION = 5
+
+    /** The day start and second zone a phone showed before version 5, kept where they weren't picked. */
+    const val OLD_DAY_START = 8
+    const val OLD_SECOND_ZONE = "Asia/Ho_Chi_Minh"
 
     /**
      * The reminder defaults as read from version [from]: 0.1.0's own defaults (10 minutes, none)
@@ -164,6 +171,23 @@ object SettingsMigration {
      * and the laptop shows every year; any other length was picked and stays.
      */
     fun history(from: Int, stored: Int): Int = if (from < 4 && stored == 3) 0 else stored
+
+    /**
+     * The day start as read from version [from], [stored] null when none is saved: a phone from
+     * before version 5 that never saved one keeps the 08:00 it showed; a new one takes the
+     * laptop's 07:00. A saved one was picked, or shown, and stays.
+     */
+    fun dayStart(from: Int, stored: Int?): Int = stored ?: if (from < 5) OLD_DAY_START else Settings().dayStart
+
+    /**
+     * The second zone as read from version [from]: the one [saved] ([stored] empty or null for
+     * none), else Ho Chi Minh on a phone from before version 5, as it showed, and none on a new one.
+     */
+    fun secondZone(from: Int, saved: Boolean, stored: String?): String? = when {
+        saved -> stored?.takeIf { it.isNotEmpty() }
+        from < 5 -> OLD_SECOND_ZONE
+        else -> Settings().secondZone
+    }
 }
 
 /** Where [Settings] are kept: preferences on the phone, memory in the tests. */
@@ -189,7 +213,12 @@ class MemorySettings(initial: Settings = Settings()) : SettingsStore() {
     override fun save(s: Settings) = Unit
 }
 
-class PrefsSettings(private val prefs: SharedPreferences) : SettingsStore() {
+/**
+ * The settings in [prefs]. [installedBefore]: the app has data on this phone from before (its
+ * database is there), so settings with nothing saved were read with an older version's defaults,
+ * not a new install's.
+ */
+class PrefsSettings(private val prefs: SharedPreferences, installedBefore: Boolean = false) : SettingsStore() {
     private inline fun <reified E : Enum<E>> enum(key: String, default: E): E =
         prefs.getString(key, null)?.let { v -> enumValues<E>().firstOrNull { it.name == v } } ?: default
 
@@ -200,8 +229,16 @@ class PrefsSettings(private val prefs: SharedPreferences) : SettingsStore() {
 
     init {
         val d = Settings()
-        // Saved by 0.1.0 when there is something saved and no version: it wrote none.
-        val from = prefs.getInt("version", if (prefs.contains("defaultView")) 1 else SettingsMigration.VERSION)
+        // Saved by 0.1.0 when there is something saved and no version: it wrote none. Nothing
+        // saved on a phone that had the app: no setting was changed, and the defaults were 4's.
+        val from = prefs.getInt(
+            "version",
+            when {
+                prefs.contains("defaultView") -> 1
+                installedBefore -> 4
+                else -> SettingsMigration.VERSION
+            },
+        )
         val (timed, allDay) = SettingsMigration.reminders(
             from,
             if (prefs.contains("timedReminder")) prefs.getInt("timedReminder", -1).takeIf { it >= 0 } else d.timedReminder,
@@ -234,9 +271,9 @@ class PrefsSettings(private val prefs: SharedPreferences) : SettingsStore() {
             blur = int("blur", d.blur),
             signal = SettingsMigration.signal(from, int("signal", d.signal)),
             monthPopup = bool("monthPopup", d.monthPopup),
-            dayStart = int("dayStart", d.dayStart).coerceIn(0, 23),
+            dayStart = SettingsMigration.dayStart(from, if (prefs.contains("dayStart")) prefs.getInt("dayStart", d.dayStart) else null).coerceIn(0, 23),
             hourSize = enum("hourSize", d.hourSize),
-            secondZone = string("secondZone", d.secondZone)?.takeIf { it.isNotEmpty() },
+            secondZone = SettingsMigration.secondZone(from, prefs.contains("secondZone"), prefs.getString("secondZone", null)),
             preferredZones = string("preferredZones", null)?.split(',')?.filter { it.isNotBlank() } ?: d.preferredZones,
             monthTimes = bool("monthTimes", d.monthTimes),
             timeStep = int("timeStep", d.timeStep),
@@ -255,7 +292,9 @@ class PrefsSettings(private val prefs: SharedPreferences) : SettingsStore() {
             emoji = bool("emoji", d.emoji),
             emojiUse = string("emojiUse", d.emojiUse).orEmpty(),
         )
-        if (from < SettingsMigration.VERSION) save(state.value)
+        // A new install saves at once too: with its version written, the next start isn't taken
+        // for an older phone's that never saved a setting.
+        if (from < SettingsMigration.VERSION || !prefs.contains("version")) save(state.value)
     }
 
     override fun save(s: Settings) {

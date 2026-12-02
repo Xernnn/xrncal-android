@@ -66,8 +66,8 @@ class HistoryTest {
     }
 }
 
-/** Preferences in memory, as Android keeps them. */
-private class MapPrefs(initial: Map<String, Any?>) : SharedPreferences {
+/** Preferences in memory, as Android keeps them (the settings tests share it). */
+internal class MapPrefs(initial: Map<String, Any?>) : SharedPreferences {
     val values = initial.toMutableMap()
 
     override fun getAll(): MutableMap<String, *> = values.toMutableMap()

@@ -260,8 +260,10 @@ class Graph(
         const val RING_WAIT_MS = 5_000L
 
         fun android(context: Context): Graph {
+            // Looked at before Room makes it: there, the app was used on this phone before.
+            val installedBefore = context.getDatabasePath("calendar.db").exists()
             val db = CalendarDatabase.open(context)
-            val settings = PrefsSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+            val settings = PrefsSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE), installedBefore)
             return Graph(
                 store = RoomCalendarStore(db),
                 settings = settings,
