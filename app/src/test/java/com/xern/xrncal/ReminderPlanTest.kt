@@ -121,6 +121,24 @@ class ReminderPlanTest {
     }
 
     @Test
+    fun aLongReminderRungLateStillRingsOnlyOnce() = runBlocking {
+        // A two-week reminder found a week before the event (the phone was off): it rings now, once.
+        event("Lease ends", "2026-12-01", "10:00", "11:00", listOf(EventReminder(2 * 10080)))
+        assertEquals(now.toEpochMilli(), planner.rearm())
+        assertEquals(listOf("Lease ends"), planner.ringing().map { it.occurrence.title })
+        assertNoSecondRingUntil(at("2026-12-01T10:00"))
+    }
+
+    /** Every sync up to [end] (one every six hours) sets the alarm again; whenever it goes off, nothing rings. */
+    private suspend fun assertNoSecondRingUntil(end: Instant) {
+        while (now.isBefore(end)) {
+            now = now.plus(java.time.Duration.ofHours(6))
+            val next = planner.rearm()
+            if (next != null && next <= now.toEpochMilli()) assertEquals("rang again on $now", emptyList<Any>(), planner.ringing().map { it.occurrence.title })
+        }
+    }
+
+    @Test
     fun anAllDayReminderCountsBackFromMidnight() = runBlocking {
         event("Giỗ", "2026-11-26", "00:00", "00:00", listOf(EventReminder(900)), allDay = true)
         // The day before at 09:00.
