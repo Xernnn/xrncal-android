@@ -111,6 +111,10 @@ under the tenth (since 2026-12-01; it was three lines and `+N` in the week).
 **Day view.** One day's time grid: hour labels on the left, the all-day row on top, events side
 by side where they overlap, a line at the current time. Swipe left and right between days.
 
+Every view swipes a hundred years either way of where it opened (up to 1.2.2 the day view went
+only 1,200 days, three years and four months, so it fell short of calendars begun in 2023,
+a little more of them each day).
+
 **Event detail.** One Calendar opens its editor straight from an event; the brief asks for a
 detail view, so this app shows one first: an app bar in the calendar's colour with back, edit and
 a menu (delete), then the title, the date and time (with its zone when it isn't the phone's),
