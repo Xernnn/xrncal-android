@@ -242,10 +242,19 @@ object Occurrences {
         )
     }
 
-    /** The next date of an event not yet over at [now] (within two years), or null: search's Future tab. */
+    /** How far ahead search's Future tab looks for an event's next date. */
+    const val FUTURE_YEARS = 100L
+
+    /**
+     * The next date of an event not yet over at [now], or null: search's Future tab. The next two
+     * years first, where nearly every next date is; past them, as far as [FUTURE_YEARS] (it looked
+     * two years only, so an event planned three years ahead was in neither tab).
+     */
     fun next(res: ParsedResource, resourceId: String, calendarId: String, now: Instant, zone: ZoneId): Occurrence? {
         val today = now.atZone(zone).toLocalDate()
-        return expand(res, resourceId, calendarId, today, today.plusYears(2), zone).firstOrNull { !it.end.isBefore(now) && it.end != now || (it.start == it.end && !it.start.isBefore(now)) }
+        val ahead = { o: Occurrence -> !o.end.isBefore(now) && o.end != now || (o.start == o.end && !o.start.isBefore(now)) }
+        return expand(res, resourceId, calendarId, today, today.plusYears(2), zone).firstOrNull(ahead)
+            ?: expand(res, resourceId, calendarId, today.plusYears(2), today.plusYears(FUTURE_YEARS), zone).firstOrNull(ahead)
     }
 
     /** The last date of an event over by [now] (within [years] years back), or null: search's Past tab. */

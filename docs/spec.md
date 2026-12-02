@@ -465,7 +465,9 @@ In One Calendar's order:
 ### 10. Search
 
 One Calendar's **Future** and **Past** tabs: Future lists each matching event at its next date,
-soonest first; Past at its last date before now, latest first.
+soonest first, however far ahead (up to 1.2.2 it looked two years ahead, so an event planned
+further off was in neither tab); Past at its last date before now, latest first, as far back as
+Options' history.
 
 ### 11. Options
 

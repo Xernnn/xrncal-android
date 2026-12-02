@@ -259,7 +259,8 @@ class EventRepository(
         val cals = store.calendars().map { it.id }
         val rows = store.matching(cals, words.maxBy { it.length }).filter { r -> TextFold.matches(r.search, query) }
         val years = settings().historyYears.takeIf { it > 0 }?.toLong() ?: 50L
-        val found = rows.mapNotNull { r ->
+        // An event whose dates are all over has none to come, and one not begun has none gone.
+        val found = rows.filter { r -> if (past) r.rangeStart <= now.toEpochMilli() else r.rangeEnd >= now.toEpochMilli() }.mapNotNull { r ->
             val res = parse(r, z) ?: return@mapNotNull null
             if (past) Occurrences.last(res, r.id, r.calendarId, now, z, years) else Occurrences.next(res, r.id, r.calendarId, now, z)
         }
