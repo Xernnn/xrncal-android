@@ -48,6 +48,19 @@ class SearchTest {
     }
 
     @Test
+    fun futureFindsEventsYearsAhead() = runBlocking {
+        store.putCalendar(CalendarEntity("cal", CalendarEntity.LOCAL, "Phone", 0))
+        event("Passport renewal", "2030-03-14")
+        // A series whose next date is more than two years off: every fourth year from March 2025.
+        event("Passport photo", "2025-03-03", "FREQ=YEARLY;INTERVAL=4")
+        assertEquals(
+            listOf("Passport photo" to "2029-03-03", "Passport renewal" to "2030-03-14"),
+            events.search("passport").map { it.title to it.firstDay.toString() },
+        )
+        assertEquals(listOf("Passport photo" to "2025-03-03"), events.search("passport", past = true).map { it.title to it.firstDay.toString() })
+    }
+
+    @Test
     fun eventsOverBeforeTheHistoryAreNotShown() = runBlocking {
         store.putCalendar(CalendarEntity("cal", CalendarEntity.LOCAL, "Phone", 0))
         event("Old trip", "2022-11-01")
