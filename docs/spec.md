@@ -460,7 +460,9 @@ In One Calendar's order:
 4. **All day**; **Start** and **End** (date, time, and the time-zone globe; the time list is in
    the 15-minute steps of Options; the zone list leads with the preferred zones and the phone's).
 5. **Repeat**, One Calendar's compact form: "every [N] [days / weeks / months / years]", "on [M T
-   W T F S S]" for weeks (monthly: on the date or on the nth weekday), "ends [never / on date /
+   W T F S S]" for weeks (monthly: on the date or on the nth weekday; a rule read as the month's
+   last weekday, `BYDAY=-1FR`, stays the last when the form changes something else, where up to
+   1.2.2 a start on the fourth Friday wrote it back as the fourth), "ends [never / on date /
    after N times]". A rule this form can't show is kept as it is ("Custom").
 6. **Location**, with **suggestions from places used before** (the laptop's ranking).
 7. **Reminder**, One Calendar's list (above), several allowed.
