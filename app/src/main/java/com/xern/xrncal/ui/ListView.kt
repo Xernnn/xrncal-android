@@ -60,29 +60,31 @@ fun ListPage(
 
 /** The days with events from [from] to [to], under their headers. */
 @Composable
-fun AgendaList(listEvents: List<Occurrence>, from: LocalDate, to: LocalDate, look: Look, onEvent: (Occurrence) -> Unit, state: LazyListState = rememberLazyListState()) {
+fun AgendaList(listEvents: List<Occurrence>, from: LocalDate, to: LocalDate, look: Look, onEvent: (Occurrence) -> Unit, state: LazyListState = rememberLazyListState()) =
+    AgendaRows(Agenda.rows(Agenda.group(listEvents, from, to)), look, onEvent, state)
+
+/** The list's [rows] (Agenda.rows): each keyed by what it shows, so rows read in above keep the screen where it is. */
+@Composable
+fun AgendaRows(rows: List<Agenda.Row>, look: Look, onEvent: (Occurrence) -> Unit, state: LazyListState = rememberLazyListState()) {
     val ink = LocalInk.current
-    val days = Agenda.group(listEvents, from, to)
     LazyColumn(Modifier.fillMaxSize().background(ink.page), state = state) {
-        var lastMonth: YearMonth? = null
-        for (day in days) {
-            val ym = YearMonth.from(day.date)
-            if (lastMonth != null && ym != lastMonth) {
-                item(key = "m$ym") {
+        for (row in rows) {
+            val day = row.day
+            when (row.kind) {
+                Agenda.Kind.MONTH -> item(key = row.key) {
                     Text(Format.monthUpper(day.date, look.today), style = type(24, color = ink.text), modifier = Modifier.padding(start = 24.dp, top = 22.dp, bottom = 2.dp))
                 }
-            }
-            lastMonth = ym
-            item(key = "d${day.date}") {
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(Format.listDay(day.date), style = type(15, FontWeight.Medium, if (day.date == look.today) ink.today else ink.text))
-                    Spacer(Modifier.weight(1f))
-                    if (look.lunar) LunarMark(day.date, Format.lunar(day.date), type(12, color = ink.lunar))
+                Agenda.Kind.DAY -> item(key = row.key) {
+                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+                        Text(Format.listDay(day.date), style = type(15, FontWeight.Medium, if (day.date == look.today) ink.today else ink.text))
+                        Spacer(Modifier.weight(1f))
+                        if (look.lunar) LunarMark(day.date, Format.lunar(day.date), type(12, color = ink.lunar))
+                    }
                 }
-            }
-            item(key = "e${day.date}") {
-                Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(4.dp)), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    for (o in day.items) EventCard(o, look, day.date, { onEvent(o) }, RoundedCornerShape(0.dp))
+                Agenda.Kind.EVENTS -> item(key = row.key) {
+                    Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(4.dp)), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        for (o in day.items) EventCard(o, look, day.date, { onEvent(o) }, RoundedCornerShape(0.dp))
+                    }
                 }
             }
         }
