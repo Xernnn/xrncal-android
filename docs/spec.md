@@ -438,7 +438,12 @@ As in One Calendar and on the laptop; the detail page of phase 1 is gone.
   there with the editor's fields, repeating as the old one did from there (to the same end, or for
   the dates its COUNT had left, its named days moved with a moved start) unless the editor gave it
   a rule of its own; the deleted and changed dates after the split go with it. A delete ends the
-  series before that date. From the series' first date both are the whole series.
+  series before that date. From the series' first date both are the whole series. "All events"
+  moves the series as far as that date moved, as the laptop does: the days its rule names go with
+  it (a weekly Tuesday moved to a Wednesday is Wednesdays) unless the editor named others, its
+  UNTIL as much unless the editor picked an end, and its deleted and changed dates as far as its
+  dates go (not at all for "every weekday" started a day later). Up to 1.2.2 the rule kept its
+  days and its UNTIL, so such a move left the series on Tuesdays and lost last dates.
 - Events that can't be changed (a read-only calendar, a holiday) open the same editor with its
   fields locked and no ✓ or Delete. An event that couldn't be sent shows why at the top, with
   Keep mine and Keep theirs.

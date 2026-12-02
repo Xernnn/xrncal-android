@@ -130,12 +130,27 @@ object Edits {
             val ev = master ?: res.events.first { it.uid == occ.uid }
             var d = draft
             if (ev.isSeries && occ.recurrenceId != null) {
-                val days = ChronoUnit.DAYS.between(origin(ev, occ), draft.startDate)
-                retimeSeries(res, ev, days, draft)
+                val from = origin(ev, occ)
+                val days = ChronoUnit.DAYS.between(from, draft.startDate)
+                val stored = ev.rrule
+                // The days the rule names move with its start, unless the editor named others (the
+                // laptop's ruleFollowingStart): a weekly Tuesday moved to a Wednesday is Wednesdays.
+                var rule = draft.rrule?.let { r -> if (stored != null && RepeatRules.namedDays(r) == RepeatRules.namedDays(stored)) RepeatRules.forMovedStart(r, from, draft.startDate) else r }
+                // Its deleted and changed dates move as far as its dates do: not at all for every
+                // weekday started a day later.
+                retimeSeries(res, ev, if (stored != null && rule != null) RepeatRules.datesShift(stored, rule, from, draft.startDate) else days, draft)
                 val s = ev.start!!
-                val first = if (s.isDate) s.date else Zones.localOf(ev.startInstant!!, ev.rules).toLocalDate()
+                val wasAt = if (s.isDate) s.date.atStartOfDay() else Zones.localOf(ev.startInstant!!, ev.rules)
+                val first = wasAt.toLocalDate()
                 val span = ChronoUnit.DAYS.between(draft.startDate, draft.endDate)
-                d = draft.copy(startDate = first.plusDays(days), endDate = first.plusDays(days + span))
+                // Its end moves with its dates, unless the editor picked one.
+                if (rule != null && stored != null && RepeatRules.untilOf(rule) != null &&
+                    RepeatRules.untilOf(RepeatRules.fitUntil(rule, draft.allDay, draft.zone)) == RepeatRules.untilOf(RepeatRules.fitUntil(stored, draft.allDay, draft.zone))
+                ) {
+                    val nowAt = first.plusDays(days).atTime(if (draft.allDay) LocalTime.MIDNIGHT else draft.startTime)
+                    rule = RepeatRules.untilForMovedStart(RepeatRules.fitUntil(rule, draft.allDay, draft.zone), wasAt, nowAt, ev.rules, draft.zone.rules)
+                }
+                d = draft.copy(startDate = first.plusDays(days), endDate = first.plusDays(days + span), rrule = rule)
             }
             apply(ev.component, d, now, series = true)
             bump(ev.component)
