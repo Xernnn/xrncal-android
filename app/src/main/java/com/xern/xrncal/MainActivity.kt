@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The sync on opening the app, a cold start's too (Graph.start doesn't sync).
         graph.syncSoon(0)
         com.xern.xrncal.work.OemAutostart.check(this)
     }
