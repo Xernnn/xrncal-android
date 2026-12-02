@@ -443,7 +443,9 @@ As in One Calendar and on the laptop; the detail page of phase 1 is gone.
   it (a weekly Tuesday moved to a Wednesday is Wednesdays) unless the editor named others, its
   UNTIL as much unless the editor picked an end, and its deleted and changed dates as far as its
   dates go (not at all for "every weekday" started a day later). Up to 1.2.2 the rule kept its
-  days and its UNTIL, so such a move left the series on Tuesdays and lost last dates.
+  days and its UNTIL, so such a move left the series on Tuesdays and lost last dates. A changed
+  date whose title, place, notes or colour were the series' takes the series' new ones; one with
+  its own keeps it (up to 1.2.2 a renamed series left its moved dates under the old name).
 - Events that can't be changed (a read-only calendar, a holiday) open the same editor with its
   fields locked and no ✓ or Delete. An event that couldn't be sent shows why at the top, with
   Keep mine and Keep theirs.

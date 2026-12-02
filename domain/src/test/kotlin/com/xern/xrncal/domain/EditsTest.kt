@@ -175,6 +175,26 @@ class EditsTest {
     }
 
     @Test
+    fun renamingASeriesRenamesTheChangedDatesThatHadItsName() {
+        val text = ics(
+            vevent("UID:s-1", "SUMMARY:Standup", "LOCATION:Room 1", "DTSTART;TZID=Australia/Sydney:20261005T090000", "DTEND;TZID=Australia/Sydney:20261005T091500", "RRULE:FREQ=WEEKLY;BYDAY=MO"),
+            // Moved to 11:00, its name and place the series'.
+            vevent("UID:s-1", "RECURRENCE-ID;TZID=Australia/Sydney:20261012T090000", "SUMMARY:Standup", "LOCATION:Room 1", "DTSTART;TZID=Australia/Sydney:20261012T110000", "DTEND;TZID=Australia/Sydney:20261012T111500"),
+            // A name and place of its own.
+            vevent("UID:s-1", "RECURRENCE-ID;TZID=Australia/Sydney:20261019T090000", "SUMMARY:Standup (demo)", "LOCATION:Hall", "DTSTART;TZID=Australia/Sydney:20261019T090000", "DTEND;TZID=Australia/Sydney:20261019T091500"),
+        )
+        val o = occ(text, "2026-10-26")
+        val d = Edits.draftOf(ParsedResource.parse(text, sydney), o, sydney).copy(title = "Daily standup", location = "Room 2")
+        val renamed = Edits.update(text, o, d, Scope.ALL, now)
+        val month = expand(renamed, "2026-10-01", "2026-10-31", sydney).map { Triple(it.firstDay.dayOfMonth, it.title, it.location) }
+        assertEquals(
+            listOf(Triple(5, "Daily standup", "Room 2"), Triple(12, "Daily standup", "Room 2"), Triple(19, "Standup (demo)", "Hall"), Triple(26, "Daily standup", "Room 2")),
+            month,
+        )
+        assertEquals(LocalTime.parse("11:00"), expand(renamed, "2026-10-12", "2026-10-12", sydney).single().start.atZone(sydney).toLocalTime())
+    }
+
+    @Test
     fun theRepeatComesOffAndTakesItsExdatesWithIt() {
         val o = occ(foreign, "2026-10-05")
         val single = Edits.seriesDraft(ParsedResource.parse(foreign, sydney), o, sydney).copy(rrule = null)
