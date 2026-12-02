@@ -243,11 +243,15 @@ class Graph(
         refreshWidgets()
     }
 
+    /**
+     * The app opened: the phone's own calendar, and the alarm set from what is here. The sync on
+     * opening is the one onResume asks for (MainActivity), which comes straight after; this one
+     * syncing too made every cold start sync twice.
+     */
     fun start() {
         scope.launch {
             events.localCalendar()
             reminders.rearm()
-            syncNow()
         }
     }
 
