@@ -240,7 +240,10 @@ class SyncEngine(
         }
         val changed: List<DavItem>
         val removed: List<String>
-        if (delta != null) {
+        // An answer cut short (RFC 6578 3.6) lists only part of the changes: the calendar is
+        // compared whole by its ETags instead, as for a server without sync-collection. Its token
+        // (the part listed) is still kept: the listing is newer, so the next delta misses nothing.
+        if (delta != null && !delta.truncated) {
             changed = delta.changed.filter(::isNew)
             removed = if (full) {
                 val listed = delta.changed.mapNotNull { ResourceEntity.keyOf(it.href) }.toSet()
