@@ -50,6 +50,7 @@ import com.xern.xrncal.data.EventRepository
 import com.xern.xrncal.data.Problem
 import com.xern.xrncal.data.View
 import com.xern.xrncal.domain.Agenda
+import com.xern.xrncal.domain.AgendaWindow
 import com.xern.xrncal.domain.EntryContext
 import com.xern.xrncal.domain.LocationSuggestions
 import com.xern.xrncal.domain.TitleEmoji
@@ -251,10 +252,37 @@ fun App(graph: Graph) {
                                 if (YearMonth.from(from) != m) from = start
                                 anchor = start
                             }
-                            val list = occurrences(graph, from, from.plusMonths(6), revision, settings.holidays)
+                            // One Calendar's agenda keeps going: six months from [from] at first, then six
+                            // more at whichever end comes into view (it used to stop six months on).
+                            var window by remember(from) { mutableStateOf(AgendaWindow(from)) }
+                            val read by produceState<Pair<AgendaWindow, List<Occurrence>>?>(null, window, revision, settings.holidays) {
+                                value = window to graph.events.occurrences(window.from, window.to)
+                            }
+                            val rows = remember(read) { read?.let { (w, list) -> Agenda.rows(Agenda.group(list, w.from, w.to)) }.orEmpty() }
                             val listState = rememberLazyListState()
-                            LaunchedEffect(from) { listState.scrollToItem(0) }
+                            // At [from] once its days are read; rows read in above it later keep the screen where it is.
+                            var placed by remember { mutableStateOf<LocalDate?>(null) }
+                            LaunchedEffect(read) {
+                                if (read?.first?.start == from && placed != from) {
+                                    listState.scrollToItem(Agenda.indexOf(rows, from))
+                                    placed = from
+                                }
+                            }
+                            LaunchedEffect(listState, read) {
+                                snapshotFlow {
+                                    val info = listState.layoutInfo
+                                    if (placed != from) null else Triple(info.visibleItemsInfo.firstOrNull()?.index ?: 0, info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
+                                }.collect { shown ->
+                                    val (first, last, count) = shown ?: return@collect
+                                    // Not laid out yet.
+                                    if (count == 0) return@collect
+                                    val w = read?.first ?: return@collect
+                                    if (w != window) return@collect
+                                    window = w.next(first, last, count, rows.firstOrNull()?.date, rows.lastOrNull()?.date)
+                                }
+                            }
                             todayAction = {
+                                if (from == today) scope.launch { listState.scrollToItem(Agenda.indexOf(rows, today)) }
                                 from = today
                                 scope.launch { pager.animateScrollToPage(Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(today)))) }
                             }
@@ -264,7 +292,7 @@ fun App(graph: Graph) {
                                     val grid = MonthLayout.weeks(m, firstDay, rows = null)
                                     MiniMonth(m, firstDay, occurrences(graph, grid.first().first(), grid.last().last(), revision, settings.holidays), look) { d -> from = d }
                                 }
-                                AgendaList(list, from, from.plusMonths(6), look, ::open, listState)
+                                AgendaRows(rows, look, ::open, listState)
                             }
                         }
                         View.WEEK -> {
