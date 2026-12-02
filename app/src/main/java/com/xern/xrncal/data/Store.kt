@@ -154,8 +154,8 @@ interface ResourceDao {
     @Query("SELECT * FROM resources WHERE problem IS NOT NULL")
     suspend fun withProblems(): List<ResourceEntity>
 
-    @Query("SELECT * FROM resources WHERE deleted = 0 AND calendarId IN (:calendars)")
-    suspend fun live(calendars: List<String>): List<ResourceEntity>
+    @Query("SELECT * FROM resources WHERE deleted = 0 AND calendarId IN (:calendars) AND rangeEnd >= :since")
+    suspend fun live(calendars: List<String>, since: Long): List<ResourceEntity>
 
     @Upsert
     suspend fun put(r: ResourceEntity)
@@ -212,7 +212,8 @@ abstract class CalendarStore {
     abstract suspend fun dirty(calendarId: String): List<ResourceEntity>
     abstract suspend fun inRange(calendars: List<String>, from: Long, to: Long): List<ResourceEntity>
     abstract suspend fun matching(calendars: List<String>, word: String): List<ResourceEntity>
-    abstract suspend fun live(calendars: List<String>): List<ResourceEntity>
+    /** The resources of [calendars] not deleted here with a date at or after [since] (a series running on has). */
+    abstract suspend fun live(calendars: List<String>, since: Long): List<ResourceEntity>
     abstract suspend fun withProblems(): List<ResourceEntity>
 
     protected abstract suspend fun <T> atomically(block: suspend Ops.() -> T): T
@@ -385,7 +386,7 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
     override suspend fun dirty(calendarId: String) = res.dirty(calendarId)
     override suspend fun inRange(calendars: List<String>, from: Long, to: Long) = if (calendars.isEmpty()) emptyList() else res.inRange(calendars, from, to)
     override suspend fun matching(calendars: List<String>, word: String) = if (calendars.isEmpty()) emptyList() else res.matching(calendars, word)
-    override suspend fun live(calendars: List<String>) = if (calendars.isEmpty()) emptyList() else res.live(calendars)
+    override suspend fun live(calendars: List<String>, since: Long) = if (calendars.isEmpty()) emptyList() else res.live(calendars, since)
     override suspend fun withProblems() = res.withProblems()
 
     private val ops = object : Ops {
@@ -430,7 +431,7 @@ class MemoryCalendarStore : CalendarStore() {
         mutex.withLock { rows.values.filter { !it.deleted && it.calendarId in calendars && it.rangeStart < to && it.rangeEnd > from } }
     override suspend fun matching(calendars: List<String>, word: String) =
         mutex.withLock { rows.values.filter { !it.deleted && it.calendarId in calendars && it.search.contains(word) } }
-    override suspend fun live(calendars: List<String>) = mutex.withLock { rows.values.filter { !it.deleted && it.calendarId in calendars } }
+    override suspend fun live(calendars: List<String>, since: Long) = mutex.withLock { rows.values.filter { !it.deleted && it.calendarId in calendars && it.rangeEnd >= since } }
     override suspend fun withProblems() = mutex.withLock { rows.values.filter { it.problem != null } }
 
     private val ops = object : Ops {
