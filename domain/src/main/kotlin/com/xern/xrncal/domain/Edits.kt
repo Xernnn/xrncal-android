@@ -128,17 +128,34 @@ object Edits {
             bump(o)
         } else {
             val ev = master ?: res.events.first { it.uid == occ.uid }
+            val was = SERIES_TEXT.associateWith { ev.component.prop(it)?.value }
             var d = draft
             if (ev.isSeries && occ.recurrenceId != null) {
-                val days = ChronoUnit.DAYS.between(origin(ev, occ), draft.startDate)
-                retimeSeries(res, ev, days, draft)
+                val from = origin(ev, occ)
+                val days = ChronoUnit.DAYS.between(from, draft.startDate)
+                val stored = ev.rrule
+                // The days the rule names move with its start, unless the editor named others (the
+                // laptop's ruleFollowingStart): a weekly Tuesday moved to a Wednesday is Wednesdays.
+                var rule = draft.rrule?.let { r -> if (stored != null && RepeatRules.namedDays(r) == RepeatRules.namedDays(stored)) RepeatRules.forMovedStart(r, from, draft.startDate) else r }
+                // Its deleted and changed dates move as far as its dates do: not at all for every
+                // weekday started a day later.
+                retimeSeries(res, ev, if (stored != null && rule != null) RepeatRules.datesShift(stored, rule, from, draft.startDate) else days, draft)
                 val s = ev.start!!
-                val first = if (s.isDate) s.date else Zones.localOf(ev.startInstant!!, ev.rules).toLocalDate()
+                val wasAt = if (s.isDate) s.date.atStartOfDay() else Zones.localOf(ev.startInstant!!, ev.rules)
+                val first = wasAt.toLocalDate()
                 val span = ChronoUnit.DAYS.between(draft.startDate, draft.endDate)
-                d = draft.copy(startDate = first.plusDays(days), endDate = first.plusDays(days + span))
+                // Its end moves with its dates, unless the editor picked one.
+                if (rule != null && stored != null && RepeatRules.untilOf(rule) != null &&
+                    RepeatRules.untilOf(RepeatRules.fitUntil(rule, draft.allDay, draft.zone)) == RepeatRules.untilOf(RepeatRules.fitUntil(stored, draft.allDay, draft.zone))
+                ) {
+                    val nowAt = first.plusDays(days).atTime(if (draft.allDay) LocalTime.MIDNIGHT else draft.startTime)
+                    rule = RepeatRules.untilForMovedStart(RepeatRules.fitUntil(rule, draft.allDay, draft.zone), wasAt, nowAt, ev.rules, draft.zone.rules)
+                }
+                d = draft.copy(startDate = first.plusDays(days), endDate = first.plusDays(days + span), rrule = rule)
             }
             apply(ev.component, d, now, series = true)
             bump(ev.component)
+            followSeries(res, ev, was)
             // No longer a series: its changed dates have nothing to belong to.
             if (d.rrule == null) cal.components.removeAll { it.name == "VEVENT" && it !== ev.component && it.prop("UID")?.value?.trim() == ev.uid && it.has("RECURRENCE-ID") }
         }
@@ -347,6 +364,26 @@ object Edits {
             val m = Regex("""UNTIL=(\d{8})(T\d{6}Z?)?""", RegexOption.IGNORE_CASE).find(rule) ?: return@let
             val day = LocalDate.parse(m.groupValues[1], ICalTime.DATE)
             series.component.set("RRULE", rule.replace(m.value, "UNTIL=" + RepeatRules.until(day, draft.allDay, draft.zone)))
+        }
+    }
+
+    /** What a changed date shares with its series until it is given its own. */
+    private val SERIES_TEXT = listOf("SUMMARY", "LOCATION", "DESCRIPTION", "COLOR")
+
+    /**
+     * A series' changed dates take its new title, place, notes and colour where theirs was the
+     * series' (as the laptop keeps them, and Google shows them): a weekly "Standup" renamed
+     * "Daily standup" stayed "Standup" on the week that had been moved. One with its own stays.
+     */
+    private fun followSeries(res: ParsedResource, series: EventView, was: Map<String, String?>) {
+        for (o in res.overridesOf(series.uid)) for (name in SERIES_TEXT) {
+            val before = was[name]
+            val after = series.component.prop(name)
+            if (before == after?.value) continue
+            val mine = o.component.prop(name)?.value
+            val same = if (name == "COLOR") mine.equals(before, ignoreCase = true) || (mine == null && before == null) else mine.orEmpty() == before.orEmpty()
+            if (!same) continue
+            if (after == null) o.component.remove(name) else o.component.set(name, after.value, after.params.takeIf { it.isNotEmpty() })
         }
     }
 

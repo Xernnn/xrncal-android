@@ -119,8 +119,11 @@ class ReminderPlanner(
         val out = mutableListOf<Ring>()
         for (o in upcoming(clock())) {
             val list = effective(o).filter { Ring.ringKey(o, it.minutesBefore) !in rung }
-            val due = Reminders.due(anchor(o), list, now, GRACE_MS)
-            for (h in due.handled) rung[Ring.ringKey(o, h.minutesBefore)] = h.fireAt
+            val anchor = anchor(o)
+            val due = Reminders.due(anchor, list, now, GRACE_MS)
+            // Kept by the event's start, not the reminder's time: a reminder stays due until the
+            // start, so one weeks ahead, dropped [KEEP_MS] after its own time, rang again.
+            for (h in due.handled) rung[Ring.ringKey(o, h.minutesBefore)] = maxOf(h.fireAt, anchor)
             due.ring?.let { out += Ring(o, it.minutesBefore, it.fireAt) }
         }
         log.rung = rung
@@ -136,9 +139,16 @@ class ReminderPlanner(
     }
 
     companion object {
-        const val LOOK_AHEAD_DAYS = 8L
+        /**
+         * How far ahead reminders are worked out: the longest reminder an event can carry (four
+         * weeks, [Reminders.MAX_MINUTES]) and a week more, so one weeks ahead has its alarm set on
+         * time even when nothing sets the alarm again for a week. Eight days rang a two-week
+         * reminder (another program's) six days late.
+         */
+        const val LOOK_AHEAD_DAYS = Reminders.MAX_MINUTES / 1440L + 7
         /** A reminder at the start itself still shows this long after. */
         const val GRACE_MS = 2 * 60_000L
+        /** A rung reminder is remembered this long after its event's start. */
         const val KEEP_MS = 10 * 86_400_000L
     }
 }

@@ -9,7 +9,9 @@ Jetpack Compose, minimum Android 12.
 **Status:** in daily use: since 1.0.0 (26 Nov 2026) it has replaced One Calendar on the owner's
 phone, 1.1 brought the agenda widget's day chips, and 1.2.0 brought "This and following" edits,
 a sync that can no longer empty the phone, and reminders that ring on time when the server is slow;
-1.2.1 shows every all-day event in the week and day views, up to ten rows before the row scrolls.
+1.2.1 shows every all-day event in the week and day views, up to ten rows before the row scrolls,
+and 1.2.2 shows every year the calendars hold, as the laptop does, not only the last three, in
+every view and in search, and moves a series' weekdays and end with it as the laptop does.
 [docs/spec.md](docs/spec.md) says what each phase holds, what is left for later, and which of One
 Calendar's layouts it copies.
 

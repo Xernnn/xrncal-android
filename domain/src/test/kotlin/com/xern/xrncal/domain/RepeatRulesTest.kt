@@ -42,6 +42,18 @@ class RepeatRulesTest {
     }
 
     @Test
+    fun theLastWeekdayOfTheMonthStaysTheLastWhenTheFormChangesSomethingElse() {
+        // 24 November 2026 is the fourth Tuesday and the last; "last" falls on the fifth in March 2027.
+        val last = RepeatRules.parse("FREQ=MONTHLY;BYDAY=-1TU", tue)!!
+        assertEquals("FREQ=MONTHLY;BYDAY=-1TU;COUNT=6", RepeatRules.rule(last.copy(end = RepeatEnd(count = 6)), tue, false, hcm))
+        assertEquals("Every month on the last Tuesday", RepeatRules.describe("FREQ=MONTHLY;BYDAY=-1TU", tue))
+        // The fourth stays the fourth.
+        val fourth = RepeatRules.parse("FREQ=MONTHLY;BYDAY=4TU", tue)!!
+        assertEquals("FREQ=MONTHLY;BYDAY=4TU;COUNT=6", RepeatRules.rule(fourth.copy(end = RepeatEnd(count = 6)), tue, false, hcm))
+        assertEquals("Every month on the fourth Tuesday", RepeatRules.describe("FREQ=MONTHLY;BYDAY=4TU", tue))
+    }
+
+    @Test
     fun anEndDateIsThatDaysEndInTheEventsZone() {
         val r = Repeat(Frequency.DAILY, end = RepeatEnd(until = LocalDate.parse("2026-12-31")))
         assertEquals("FREQ=DAILY;UNTIL=20261231T165959Z", RepeatRules.rule(r, tue, false, hcm))

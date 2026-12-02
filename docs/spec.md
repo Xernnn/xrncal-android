@@ -111,6 +111,10 @@ under the tenth (since 2026-12-01; it was three lines and `+N` in the week).
 **Day view.** One day's time grid: hour labels on the left, the all-day row on top, events side
 by side where they overlap, a line at the current time. Swipe left and right between days.
 
+Every view swipes a hundred years either way of where it opened (up to 1.2.2 the day view went
+only 1,200 days, three years and four months, so it fell short of calendars begun in 2023,
+a little more of them each day).
+
 **Event detail.** One Calendar opens its editor straight from an event; the brief asks for a
 detail view, so this app shows one first: an app bar in the calendar's colour with back, edit and
 a menu (delete), then the title, the date and time (with its zone when it isn't the phone's),
@@ -243,8 +247,9 @@ it, under one mutex.
 
 After every sync, every change, a start of the app, a reboot, an update and a change of time or
 zone, the phone works out the next reminders (occurrences of the shown calendars from a day ago to
-eight days ahead; an event's own VALARMs only: one without any never rings) and sets one exact
-alarm for the soonest. When it goes off, a sync runs first, so an event moved or deleted elsewhere
+five weeks ahead, the longest reminder an event can carry, four weeks, and a week more; up to 1.2.2
+it looked eight days ahead, so another program's two-week reminder rang late; an event's own
+VALARMs only: one without any never rings) and sets one exact alarm for the soonest. When it goes off, a sync runs first, so an event moved or deleted elsewhere
 doesn't ring, but it is waited for 5 seconds at most and goes on by itself after that (up to
 1.1.1, a hung connection could hold the reminder about 75 seconds). Then every reminder due rings, each once (the laptop's rule: one stays
 due until its event starts, and of several overdue only the latest rings), and the next alarm is
@@ -433,7 +438,14 @@ As in One Calendar and on the laptop; the detail page of phase 1 is gone.
   there with the editor's fields, repeating as the old one did from there (to the same end, or for
   the dates its COUNT had left, its named days moved with a moved start) unless the editor gave it
   a rule of its own; the deleted and changed dates after the split go with it. A delete ends the
-  series before that date. From the series' first date both are the whole series.
+  series before that date. From the series' first date both are the whole series. "All events"
+  moves the series as far as that date moved, as the laptop does: the days its rule names go with
+  it (a weekly Tuesday moved to a Wednesday is Wednesdays) unless the editor named others, its
+  UNTIL as much unless the editor picked an end, and its deleted and changed dates as far as its
+  dates go (not at all for "every weekday" started a day later). Up to 1.2.2 the rule kept its
+  days and its UNTIL, so such a move left the series on Tuesdays and lost last dates. A changed
+  date whose title, place, notes or colour were the series' takes the series' new ones; one with
+  its own keeps it (up to 1.2.2 a renamed series left its moved dates under the old name).
 - Events that can't be changed (a read-only calendar, a holiday) open the same editor with its
   fields locked and no ✓ or Delete. An event that couldn't be sent shows why at the top, with
   Keep mine and Keep theirs.
@@ -455,7 +467,9 @@ In One Calendar's order:
 4. **All day**; **Start** and **End** (date, time, and the time-zone globe; the time list is in
    the 15-minute steps of Options; the zone list leads with the preferred zones and the phone's).
 5. **Repeat**, One Calendar's compact form: "every [N] [days / weeks / months / years]", "on [M T
-   W T F S S]" for weeks (monthly: on the date or on the nth weekday), "ends [never / on date /
+   W T F S S]" for weeks (monthly: on the date or on the nth weekday; a rule read as the month's
+   last weekday, `BYDAY=-1FR`, stays the last when the form changes something else, where up to
+   1.2.2 a start on the fourth Friday wrote it back as the fourth), "ends [never / on date /
    after N times]". A rule this form can't show is kept as it is ("Custom").
 6. **Location**, with **suggestions from places used before** (the laptop's ranking).
 7. **Reminder**, One Calendar's list (above), several allowed.
@@ -464,7 +478,9 @@ In One Calendar's order:
 ### 10. Search
 
 One Calendar's **Future** and **Past** tabs: Future lists each matching event at its next date,
-soonest first; Past at its last date before now, latest first.
+soonest first, however far ahead (up to 1.2.2 it looked two years ahead, so an event planned
+further off was in neither tab); Past at its last date before now, latest first, as far back as
+Options' history.
 
 ### 11. Options
 
@@ -477,10 +493,10 @@ One Calendar's Options list, each a page:
 - **Theme**: item 1.
 - **Reminders**: the defaults for timed and all-day events; notifications: hide details on the
   lock screen, the snooze length, and Android's notification settings for the app.
-- **Synchronisation**: history (how far back events are shown and searched: 1, 2, 3 (the
-  default, as One Calendar), 5 years or all; the phone still keeps the older ones' text, so the
-  sync needs no new rules), and the automatic interval (15 minutes to 6 hours; 30 minutes by
-  default, as in phase 1). Under them **Autostart** (On or Off, where the phone says) and
+- **Synchronisation**: history (how far back events are shown and searched: 1, 2, 3, 5 years or
+  all, the default, as the laptop shows every year, where One Calendar keeps three; the phone
+  keeps every event's text either way, so the sync needs no new rules), and the automatic
+  interval (15 minutes to 6 hours; 30 minutes by default, as in phase 1). Under them **Autostart** (On or Off, where the phone says) and
   **Battery** (Unrestricted or Optimised, xrnimg's row), each opening its switch.
 - **Time zone**: use the phone's (the default), or a chosen zone the app shows everything in.
 - **Widget options**: item 12.
@@ -490,7 +506,8 @@ One Calendar's Options list, each a page:
   item 5).
 
 **Accounts** (the drawer, as One Calendar's Accounts): the CalDAV account (address, user,
-password, Connect, Sync now, Sign out), the last sync, and the events that couldn't be sent, each
+password, Connect, Sync now, Sign out, which asks first and counts the changes not yet sent that
+it would throw away), the last sync, and the events that couldn't be sent, each
 with Keep mine and Keep theirs.
 
 ### 12. Home-screen widgets

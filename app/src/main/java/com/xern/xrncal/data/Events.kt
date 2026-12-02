@@ -90,7 +90,7 @@ class EventRepository(
         val cals = store.calendars().filter { !onlyShown || it.shown }.map { it.id }
         val lo = from.atStartOfDay(z).toInstant().toEpochMilli() - DAY
         val hi = to.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli() + DAY
-        // Options' history: events over before it are not shown (One Calendar keeps three years).
+        // Options' history: events over before it are not shown (every year by default, as on the laptop).
         val cutoff = settings().historyYears.takeIf { it > 0 }?.let { clock().atZone(z).minusYears(it.toLong()).toInstant().toEpochMilli() } ?: Long.MIN_VALUE
         val rows = store.inRange(cals, maxOf(lo, cutoff), hi)
         // A series running on past the history shows none of its dates before it either.
@@ -161,7 +161,11 @@ class EventRepository(
         withContext(work) { updateHere(occ, draft, scope, calendarId) }
 
     private suspend fun updateHere(occ: Occurrence, draft: EventDraft, scope: Scope, calendarId: String): String {
-        val r = store.resource(occ.resourceId) ?: error("gone")
+        // Gone while the editor was open (a sync took a delete made on the laptop): the change is
+        // kept as an event of its own, as "Keep mine" keeps one deleted on the server, where it
+        // used to throw out of ✓ and close the app. One date of a series stays one date.
+        val r = store.resource(occ.resourceId)
+            ?: return createHere(calendarId, if (scope == Scope.THIS && occ.recurrenceId != null) draft.copy(rrule = null) else draft)
         val from = store.calendar(r.calendarId) ?: error("no calendar")
         require(!from.readOnly) { "read-only calendar" }
         if (scope == Scope.FOLLOWING) {
@@ -259,7 +263,8 @@ class EventRepository(
         val cals = store.calendars().map { it.id }
         val rows = store.matching(cals, words.maxBy { it.length }).filter { r -> TextFold.matches(r.search, query) }
         val years = settings().historyYears.takeIf { it > 0 }?.toLong() ?: 50L
-        val found = rows.mapNotNull { r ->
+        // An event whose dates are all over has none to come, and one not begun has none gone.
+        val found = rows.filter { r -> if (past) r.rangeStart <= now.toEpochMilli() else r.rangeEnd >= now.toEpochMilli() }.mapNotNull { r ->
             val res = parse(r, z) ?: return@mapNotNull null
             if (past) Occurrences.last(res, r.id, r.calendarId, now, z, years) else Occurrences.next(res, r.id, r.calendarId, now, z)
         }
@@ -294,6 +299,12 @@ class EventRepository(
         }
         History(titles, places)
     }
+
+    /**
+     * The changes made here to the server's calendars and not yet on the server (edits, new events,
+     * deletes, conflicts): what signing out would throw away with those calendars.
+     */
+    suspend fun unsent(): Int = store.calendars().filter { !it.local }.sumOf { c -> store.dirty(c.id).size }
 
     suspend fun problems(): List<Problem> {
         val names = store.calendars().associate { it.id to it.name }
