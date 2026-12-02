@@ -161,7 +161,11 @@ class EventRepository(
         withContext(work) { updateHere(occ, draft, scope, calendarId) }
 
     private suspend fun updateHere(occ: Occurrence, draft: EventDraft, scope: Scope, calendarId: String): String {
-        val r = store.resource(occ.resourceId) ?: error("gone")
+        // Gone while the editor was open (a sync took a delete made on the laptop): the change is
+        // kept as an event of its own, as "Keep mine" keeps one deleted on the server, where it
+        // used to throw out of ✓ and close the app. One date of a series stays one date.
+        val r = store.resource(occ.resourceId)
+            ?: return createHere(calendarId, if (scope == Scope.THIS && occ.recurrenceId != null) draft.copy(rrule = null) else draft)
         val from = store.calendar(r.calendarId) ?: error("no calendar")
         require(!from.readOnly) { "read-only calendar" }
         if (scope == Scope.FOLLOWING) {

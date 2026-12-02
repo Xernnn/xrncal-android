@@ -3,7 +3,9 @@ package com.xern.xrncal
 import com.xern.xrncal.data.CalendarEntity
 import com.xern.xrncal.data.EventRepository
 import com.xern.xrncal.data.MemoryCalendarStore
+import com.xern.xrncal.data.ResourceEntity
 import com.xern.xrncal.data.Settings
+import com.xern.xrncal.domain.Edits
 import com.xern.xrncal.domain.EventDraft
 import com.xern.xrncal.domain.Scope
 import com.xern.xrncal.ui.EditorState
@@ -43,6 +45,36 @@ class EditorActionsTest {
         state.title = "Standup"
         state.calendarId = "other"
         assertTrue(state.changed())
+    }
+
+    @Test
+    fun aChangeSavedToAnEventDeletedMeanwhileIsKeptAsAnEventOfItsOwn() = runBlocking {
+        calendar()
+        val href = "https://cal.example/alex/work/dentist.ics"
+        store.putRaw(ResourceEntity.indexed(ResourceEntity("r1", "cal", href, ResourceEntity.keyOf(href), "\"1\"", Edits.create(draft("Dentist"), "dentist-1", now))))
+        val o = day("2026-11-24").single()
+        val state = EditorState(events.draft(o, Scope.THIS)!!, o.calendarId)
+        // While the editor is open, a sync takes the laptop's delete of it.
+        store.removeGone("cal", href)
+        state.title = "Dentist, room 4"
+        events.update(o, state.draft(), Scope.ALL)
+        assertEquals(listOf("Dentist, room 4"), day("2026-11-24").map { it.title })
+        assertTrue(store.everything().single().dirty)
+    }
+
+    @Test
+    fun oneDateOfASeriesDeletedMeanwhileIsKeptAsThatDateAlone() = runBlocking {
+        calendar()
+        val href = "https://cal.example/alex/work/standup.ics"
+        store.putRaw(ResourceEntity.indexed(ResourceEntity("r1", "cal", href, ResourceEntity.keyOf(href), "\"1\"", Edits.create(draft("Standup", "FREQ=DAILY;COUNT=5"), "standup-1", now))))
+        val o = day("2026-11-25").single()
+        val state = EditorState(events.draft(o, Scope.THIS)!!, o.calendarId)
+        store.removeGone("cal", href)
+        state.startTime = LocalTime.parse("09:30")
+        state.endTime = LocalTime.parse("10:30")
+        events.update(o, state.draft(), Scope.THIS)
+        assertEquals(listOf("Standup" to "2026-11-25"), (24..28).flatMap { day("2026-11-$it") }.map { it.title to it.firstDay.toString() })
+        assertFalse(day("2026-11-25").single().recurring)
     }
 
     @Test
