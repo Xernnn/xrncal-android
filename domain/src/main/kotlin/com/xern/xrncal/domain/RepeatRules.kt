@@ -18,8 +18,9 @@ data class RepeatEnd(val count: Int? = null, val until: LocalDate? = null)
 
 /**
  * A repeat the editor can show and change: every [interval] days, weeks (on [weekdays]), months
- * (on the date, or on the nth weekday with [monthlyByWeekday]) or years. A rule from another
- * program that says more than this is kept as it is and shown as "Custom".
+ * (on the date, or on the nth weekday with [monthlyByWeekday], the last one with [lastWeekday]) or
+ * years. A rule from another program that says more than this is kept as it is and shown as
+ * "Custom".
  */
 data class Repeat(
     val frequency: Frequency,
@@ -27,6 +28,12 @@ data class Repeat(
     val weekdays: Set<DayOfWeek> = emptySet(),
     val monthlyByWeekday: Boolean = false,
     val end: RepeatEnd = RepeatEnd(),
+    /**
+     * The month's last such weekday (BYDAY=-1FR), as a rule read says it: a start on the fourth
+     * Friday that is also the last was written back as the fourth (4FR), a week early in a month
+     * with five.
+     */
+    val lastWeekday: Boolean = false,
 )
 
 object RepeatRules {
@@ -74,7 +81,7 @@ object RepeatRules {
             }
             Frequency.MONTHLY -> if (r.monthlyByWeekday) {
                 val nth = (start.dayOfMonth - 1) / 7 + 1
-                append(";BYDAY=").append(if (nth == 5) "-1" else "$nth").append(code(start.dayOfWeek))
+                append(";BYDAY=").append(if (nth == 5 || r.lastWeekday) "-1" else "$nth").append(code(start.dayOfWeek))
             }
             else -> Unit
         }
@@ -178,7 +185,7 @@ object RepeatRules {
                         val nth = m.groupValues[1].toInt()
                         if (code(start.dayOfWeek) != m.groupValues[2]) return null
                         if (nth != (start.dayOfMonth - 1) / 7 + 1 && nth != -1) return null
-                        Repeat(freq, interval, monthlyByWeekday = true, end = end)
+                        Repeat(freq, interval, monthlyByWeekday = true, end = end, lastWeekday = nth == -1)
                     }
                     byMonthDay != null -> if (byMonthDay.toIntOrNull() == start.dayOfMonth) Repeat(freq, interval, end = end) else null
                     else -> Repeat(freq, interval, end = end)
@@ -211,7 +218,7 @@ object RepeatRules {
             }
             Frequency.MONTHLY -> if (r.monthlyByWeekday) {
                 val nth = (start.dayOfMonth - 1) / 7 + 1
-                val ord = listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
+                val ord = if (r.lastWeekday) "last" else listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
                 " on the $ord ${start.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}"
             } else {
                 " on day ${start.dayOfMonth}"

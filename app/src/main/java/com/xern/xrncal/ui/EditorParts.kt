@@ -191,7 +191,7 @@ fun RepeatForm(state: EditorState, onPickUntil: () -> Unit) {
     }
     if (r.frequency == Frequency.MONTHLY) {
         val nth = (state.startDate.dayOfMonth - 1) / 7 + 1
-        val ord = listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
+        val ord = if (r.lastWeekday) "last" else listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
         val choices = listOf("day ${state.startDate.dayOfMonth}", "the $ord ${state.startDate.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}")
         FormRow("on") {
             Dropdown(choices[if (r.monthlyByWeekday) 1 else 0], choices, Modifier.weight(1f)) { i -> set(r.copy(monthlyByWeekday = i == 1)) }
