@@ -278,35 +278,57 @@ abstract class CalendarStore {
      * The server's copy of [href] in [calendarId]: taken, unless the resource was changed here and
      * not yet sent (the push decides about that one). Returns whether it was taken.
      */
-    suspend fun applyServer(calendarId: String, href: String, etag: String?, ics: String): Boolean {
-        val key = ResourceEntity.keyOf(href)!!
-        val fresh = ResourceEntity.indexed(ResourceEntity(ResourceEntity.newId(), calendarId, href, key, etag, ics))
+    suspend fun applyServer(calendarId: String, href: String, etag: String?, ics: String): Boolean =
+        applyServer(calendarId, listOf(DavItem(href, etag, ics))) == 1
+
+    /**
+     * The server's copies of [items] (each with its text) in [calendarId], in one step, as
+     * [applyServer] takes one: the screens read again once for the lot. One step per event made
+     * them read again thousands of times during a first sync. Returns how many were taken.
+     */
+    suspend fun applyServer(calendarId: String, items: List<DavItem>): Int {
+        val fresh = items.mapNotNull { item ->
+            val ics = item.ics ?: return@mapNotNull null
+            ResourceEntity.indexed(ResourceEntity(ResourceEntity.newId(), calendarId, item.href, ResourceEntity.keyOf(item.href)!!, item.etag, ics))
+        }
+        if (fresh.isEmpty()) return 0
         val taken = atomically {
-            val known = byHrefKey(calendarId, key) ?: byUid(calendarId, fresh.uid)?.takeIf { it.href == null || it.hrefKey == key }
-            when {
-                known == null -> {
-                    put(fresh)
-                    true
-                }
-                known.dirty || known.problem != null -> false
-                else -> {
-                    put(fresh.copy(id = known.id, version = known.version))
-                    true
+            var n = 0
+            for (f in fresh) {
+                val key = f.hrefKey!!
+                val known = byHrefKey(calendarId, key) ?: byUid(calendarId, f.uid)?.takeIf { it.href == null || it.hrefKey == key }
+                when {
+                    known == null -> {
+                        put(f)
+                        n++
+                    }
+                    known.dirty || known.problem != null -> Unit
+                    else -> {
+                        put(f.copy(id = known.id, version = known.version))
+                        n++
+                    }
                 }
             }
+            n
         }
-        if (taken) changed()
+        if (taken > 0) changed()
         return taken
     }
 
     /** [href] is gone from the server: gone here too, unless it was changed here (then a conflict). */
-    suspend fun removeGone(calendarId: String, href: String) {
+    suspend fun removeGone(calendarId: String, href: String) = removeGone(calendarId, listOf(href))
+
+    /** [hrefs] are gone from the server, each as [removeGone] takes one, in one step. */
+    suspend fun removeGone(calendarId: String, hrefs: List<String>) {
+        if (hrefs.isEmpty()) return
         atomically {
-            val known = byHrefKey(calendarId, ResourceEntity.keyOf(href)!!) ?: return@atomically
-            when {
-                known.deleted -> delete(known.id)
-                known.dirty -> put(known.copy(problem = ResourceEntity.GONE, serverIcs = null, serverEtag = null))
-                else -> delete(known.id)
+            for (href in hrefs) {
+                val known = byHrefKey(calendarId, ResourceEntity.keyOf(href)!!) ?: continue
+                when {
+                    known.deleted -> delete(known.id)
+                    known.dirty -> put(known.copy(problem = ResourceEntity.GONE, serverIcs = null, serverEtag = null))
+                    else -> delete(known.id)
+                }
             }
         }
         changed()
