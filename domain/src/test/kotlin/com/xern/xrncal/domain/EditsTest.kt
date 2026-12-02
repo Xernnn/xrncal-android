@@ -132,6 +132,68 @@ class EditsTest {
         assertTrue(text.contains("SUMMARY:Standup (renamed)"))
     }
 
+    /** Five mornings, as Google and Thunderbird write them: UNTIL at the last date's start. */
+    private val stretch = ics(vevent("UID:stretch-1", "SUMMARY:Stretch", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261124T090000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261124T091500", "RRULE:FREQ=DAILY;UNTIL=20261128T020000Z"))
+
+    @Test
+    fun aSeriesMovedLaterKeepsItsLastDate() {
+        val o = expand(stretch, "2026-11-26", "2026-11-26", hcm).single()
+        val d = Edits.draftOf(ParsedResource.parse(stretch, hcm), o, hcm)
+        fun dates(text: String) = expand(text, "2026-11-20", "2026-12-05", hcm).map { it.firstDay.dayOfMonth to it.start.atZone(hcm).toLocalTime().toString() }
+        // An hour later: still five mornings.
+        val later = Edits.update(stretch, o, d.copy(startTime = LocalTime.parse("10:00"), endTime = LocalTime.parse("10:15")), Scope.ALL, now)
+        assertEquals((24..28).map { it to "10:00" }, dates(later))
+        // A day later: the 25th to the 29th.
+        val moved = Edits.update(stretch, o, d.copy(startDate = LocalDate.parse("2026-11-27"), endDate = LocalDate.parse("2026-11-27")), Scope.ALL, now)
+        assertEquals((25..29).map { it to "09:00" }, dates(moved))
+        // An end picked in the editor is the one kept.
+        val ended = Edits.update(stretch, o, d.copy(startTime = LocalTime.parse("10:00"), endTime = LocalTime.parse("10:15"), rrule = "FREQ=DAILY;UNTIL=20261126T165959Z"), Scope.ALL, now)
+        assertEquals((24..26).map { it to "10:00" }, dates(ended))
+    }
+
+    @Test
+    fun aSeriesMovedToAnotherWeekdayTakesItsRuleAndDeletedDateAlong() {
+        // Tuesdays at 18:00, four of them, the third deleted.
+        val gym = ics(vevent("UID:gym-1", "SUMMARY:Gym", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261124T180000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261124T190000", "RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=4", "EXDATE;TZID=Asia/Ho_Chi_Minh:20261208T180000"))
+        val o = expand(gym, "2026-12-01", "2026-12-01", hcm).single()
+        val d = Edits.draftOf(ParsedResource.parse(gym, hcm), o, hcm)
+        // Opened on its second Tuesday and moved to the Wednesday: every date is a Wednesday now.
+        val text = Edits.update(gym, o, d.copy(startDate = LocalDate.parse("2026-12-02"), endDate = LocalDate.parse("2026-12-02")), Scope.ALL, now)
+        val dates = expand(text, "2026-11-20", "2026-12-31", hcm).map { it.firstDay.toString() }
+        assertEquals(listOf("2026-11-25", "2026-12-02", "2026-12-16"), dates)
+    }
+
+    @Test
+    fun everyWeekdayStartedADayLaterKeepsItsDeletedDate() {
+        // Every weekday from Monday the 23rd, ten times (the deleted Thursday the 26th counts among them, RFC 5545).
+        val focus = ics(vevent("UID:focus-1", "SUMMARY:Focus", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261123T080000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261123T090000", "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=10", "EXDATE;TZID=Asia/Ho_Chi_Minh:20261126T080000"))
+        val o = expand(focus, "2026-11-23", "2026-11-23", hcm).single()
+        val d = Edits.draftOf(ParsedResource.parse(focus, hcm), o, hcm)
+        val text = Edits.update(focus, o, d.copy(startDate = LocalDate.parse("2026-11-24"), endDate = LocalDate.parse("2026-11-24")), Scope.ALL, now)
+        val days = expand(text, "2026-11-20", "2026-12-31", hcm).map { it.firstDay.dayOfMonth }
+        assertEquals(listOf(24, 25, 27, 30, 1, 2, 3, 4, 7), days)
+    }
+
+    @Test
+    fun renamingASeriesRenamesTheChangedDatesThatHadItsName() {
+        val text = ics(
+            vevent("UID:s-1", "SUMMARY:Standup", "LOCATION:Room 1", "DTSTART;TZID=Australia/Sydney:20261005T090000", "DTEND;TZID=Australia/Sydney:20261005T091500", "RRULE:FREQ=WEEKLY;BYDAY=MO"),
+            // Moved to 11:00, its name and place the series'.
+            vevent("UID:s-1", "RECURRENCE-ID;TZID=Australia/Sydney:20261012T090000", "SUMMARY:Standup", "LOCATION:Room 1", "DTSTART;TZID=Australia/Sydney:20261012T110000", "DTEND;TZID=Australia/Sydney:20261012T111500"),
+            // A name and place of its own.
+            vevent("UID:s-1", "RECURRENCE-ID;TZID=Australia/Sydney:20261019T090000", "SUMMARY:Standup (demo)", "LOCATION:Hall", "DTSTART;TZID=Australia/Sydney:20261019T090000", "DTEND;TZID=Australia/Sydney:20261019T091500"),
+        )
+        val o = occ(text, "2026-10-26")
+        val d = Edits.draftOf(ParsedResource.parse(text, sydney), o, sydney).copy(title = "Daily standup", location = "Room 2")
+        val renamed = Edits.update(text, o, d, Scope.ALL, now)
+        val month = expand(renamed, "2026-10-01", "2026-10-31", sydney).map { Triple(it.firstDay.dayOfMonth, it.title, it.location) }
+        assertEquals(
+            listOf(Triple(5, "Daily standup", "Room 2"), Triple(12, "Daily standup", "Room 2"), Triple(19, "Standup (demo)", "Hall"), Triple(26, "Daily standup", "Room 2")),
+            month,
+        )
+        assertEquals(LocalTime.parse("11:00"), expand(renamed, "2026-10-12", "2026-10-12", sydney).single().start.atZone(sydney).toLocalTime())
+    }
+
     @Test
     fun theRepeatComesOffAndTakesItsExdatesWithIt() {
         val o = occ(foreign, "2026-10-05")

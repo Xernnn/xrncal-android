@@ -17,7 +17,8 @@ import org.junit.Test
 class SearchTest {
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
     private val now = Instant.parse("2026-11-24T01:00:00Z")
-    private var settings = Settings()
+    // Three years of history, the shortest choice the tests below look past.
+    private var settings = Settings(historyYears = 3)
     private val store = MemoryCalendarStore()
     private val events = EventRepository(store, { settings }, { zone }, { now })
 
@@ -44,6 +45,19 @@ class SearchTest {
         assertEquals(2, events.search("dent", past = true).size)
         settings = settings.copy(historyYears = 0)
         assertEquals(3, events.search("dent", past = true).size)
+    }
+
+    @Test
+    fun futureFindsEventsYearsAhead() = runBlocking {
+        store.putCalendar(CalendarEntity("cal", CalendarEntity.LOCAL, "Phone", 0))
+        event("Passport renewal", "2030-03-14")
+        // A series whose next date is more than two years off: every fourth year from March 2025.
+        event("Passport photo", "2025-03-03", "FREQ=YEARLY;INTERVAL=4")
+        assertEquals(
+            listOf("Passport photo" to "2029-03-03", "Passport renewal" to "2030-03-14"),
+            events.search("passport").map { it.title to it.firstDay.toString() },
+        )
+        assertEquals(listOf("Passport photo" to "2025-03-03"), events.search("passport", past = true).map { it.title to it.firstDay.toString() })
     }
 
     @Test

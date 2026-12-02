@@ -9,6 +9,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.TextStyle
+import java.time.zone.ZoneRules
 import java.util.Locale
 
 enum class Frequency { DAILY, WEEKLY, MONTHLY, YEARLY }
@@ -18,8 +19,9 @@ data class RepeatEnd(val count: Int? = null, val until: LocalDate? = null)
 
 /**
  * A repeat the editor can show and change: every [interval] days, weeks (on [weekdays]), months
- * (on the date, or on the nth weekday with [monthlyByWeekday]) or years. A rule from another
- * program that says more than this is kept as it is and shown as "Custom".
+ * (on the date, or on the nth weekday with [monthlyByWeekday], the last one with [lastWeekday]) or
+ * years. A rule from another program that says more than this is kept as it is and shown as
+ * "Custom".
  */
 data class Repeat(
     val frequency: Frequency,
@@ -27,6 +29,12 @@ data class Repeat(
     val weekdays: Set<DayOfWeek> = emptySet(),
     val monthlyByWeekday: Boolean = false,
     val end: RepeatEnd = RepeatEnd(),
+    /**
+     * The month's last such weekday (BYDAY=-1FR), as a rule read says it: a start on the fourth
+     * Friday that is also the last was written back as the fourth (4FR), a week early in a month
+     * with five.
+     */
+    val lastWeekday: Boolean = false,
 )
 
 object RepeatRules {
@@ -74,7 +82,7 @@ object RepeatRules {
             }
             Frequency.MONTHLY -> if (r.monthlyByWeekday) {
                 val nth = (start.dayOfMonth - 1) / 7 + 1
-                append(";BYDAY=").append(if (nth == 5) "-1" else "$nth").append(code(start.dayOfWeek))
+                append(";BYDAY=").append(if (nth == 5 || r.lastWeekday) "-1" else "$nth").append(code(start.dayOfWeek))
             }
             else -> Unit
         }
@@ -131,6 +139,74 @@ object RepeatRules {
         return if (changed) parts.joinToString(";") { "${it.first}=${it.second}" } else rule
     }
 
+    private val UNTIL_PART = Regex("""(^|;)UNTIL=(\d{8})(?:T(\d{6})(Z?))?(?=;|$)""", RegexOption.IGNORE_CASE)
+
+    /** A rule's UNTIL as written, or null when it has none. */
+    fun untilOf(rule: String?): String? = rule?.let { UNTIL_PART.find(it)?.value?.trimStart(';')?.uppercase() }
+
+    /**
+     * A series' rule once all its dates moved from [from] to [to] (wall-clock starts, in the
+     * zones of [fromRules] and [toRules]): its UNTIL as much later or earlier on the clock, so
+     * the series ends on the date it ended on before, moved like the others (the laptop's
+     * untilForMovedStart). Left where it was, a series moved later lost its last dates: Google
+     * and Thunderbird put UNTIL at the last date's start, so five mornings moved an hour later
+     * were four. A date-only UNTIL moves by as many days as the start's date did.
+     */
+    fun untilForMovedStart(rule: String, from: LocalDateTime, to: LocalDateTime, fromRules: ZoneRules, toRules: ZoneRules): String {
+        val shift = java.time.Duration.between(from, to)
+        if (shift.isZero && fromRules == toRules) return rule
+        val days = java.time.temporal.ChronoUnit.DAYS.between(from.toLocalDate(), to.toLocalDate())
+        return UNTIL_PART.replace(rule) { m ->
+            val lead = m.groupValues[1]
+            val date = m.groupValues[2]
+            val time = m.groupValues[3]
+            if (time.isEmpty()) {
+                val day = runCatching { LocalDate.parse(date, ICalTime.DATE) }.getOrNull() ?: return@replace m.value
+                return@replace lead + "UNTIL=" + day.plusDays(days).format(ICalTime.DATE)
+            }
+            val stamp = runCatching { LocalDateTime.parse(date + "T" + time, ICalTime.DATE_TIME) }.getOrNull() ?: return@replace m.value
+            if (m.groupValues[4].isEmpty()) return@replace lead + "UNTIL=" + stamp.plus(shift).format(ICalTime.DATE_TIME)
+            val wall = Zones.localOf(stamp.toInstant(ZoneOffset.UTC), fromRules).plus(shift)
+            lead + "UNTIL=" + Zones.instantOf(wall, toRules).atOffset(ZoneOffset.UTC).toLocalDateTime().format(ICalTime.DATE_TIME) + "Z"
+        }
+    }
+
+    private fun partsOf(rule: String): Map<String, String> =
+        rule.trim().removePrefix("RRULE:").uppercase().split(';').filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+
+    /** The days a rule names (BYDAY, BYMONTHDAY, BYMONTH), as one string to compare (the laptop's namedDays). */
+    fun namedDays(rule: String): String {
+        val parts = partsOf(rule)
+        return listOf("BYDAY", "BYMONTHDAY", "BYMONTH").joinToString(";") { k -> parts[k].orEmpty().split(',').filter { it.isNotEmpty() }.sorted().joinToString(",") }
+    }
+
+    /**
+     * How many days a series' deleted and changed dates move when its first date moves from
+     * [from] to [to] and its rule goes from [stored] to [rule] (the laptop's occurrenceShift, in
+     * days: the time of day is set apart). Not at all where the rule names days the move left
+     * alone (every weekday, the second Tuesday); by the start's move within one period for a daily
+     * or weekly series (a weekly series started a week later is on the same dates); by the change
+     * of day of the month for a monthly one, and of date in the year for a yearly one.
+     */
+    fun datesShift(stored: String, rule: String, from: LocalDate, to: LocalDate): Long {
+        val days = java.time.temporal.ChronoUnit.DAYS.between(from, to)
+        val parts = partsOf(rule)
+        val names = listOf("BYDAY", "BYMONTHDAY", "BYMONTH", "BYYEARDAY", "BYWEEKNO", "BYSETPOS").any { it in parts }
+        if (names && namedDays(rule) == namedDays(stored)) return 0
+        val interval = parts["INTERVAL"]?.toLongOrNull()?.takeIf { it >= 1 } ?: 1
+        fun within(period: Long): Long {
+            val rest = ((days % period) + period) % period
+            return if (rest > period / 2) rest - period else rest
+        }
+        return when (parts["FREQ"]) {
+            "DAILY" -> within(interval)
+            "WEEKLY" -> within(7 * interval)
+            "MONTHLY" -> (to.dayOfMonth - from.dayOfMonth).toLong()
+            "YEARLY" -> to.withYear(from.year).takeIf { it.month == to.month }?.let { java.time.temporal.ChronoUnit.DAYS.between(from, it) } ?: days
+            else -> days
+        }
+    }
+
     /** A rule's UNTIL in the form its series needs (a date, or UTC), the day it names kept. */
     fun fitUntil(rule: String, allDay: Boolean, zone: ZoneId): String {
         val m = Regex("""UNTIL=(\d{8})(T(\d{6})(Z?))?""", RegexOption.IGNORE_CASE).find(rule) ?: return rule
@@ -178,7 +254,7 @@ object RepeatRules {
                         val nth = m.groupValues[1].toInt()
                         if (code(start.dayOfWeek) != m.groupValues[2]) return null
                         if (nth != (start.dayOfMonth - 1) / 7 + 1 && nth != -1) return null
-                        Repeat(freq, interval, monthlyByWeekday = true, end = end)
+                        Repeat(freq, interval, monthlyByWeekday = true, end = end, lastWeekday = nth == -1)
                     }
                     byMonthDay != null -> if (byMonthDay.toIntOrNull() == start.dayOfMonth) Repeat(freq, interval, end = end) else null
                     else -> Repeat(freq, interval, end = end)
@@ -211,7 +287,7 @@ object RepeatRules {
             }
             Frequency.MONTHLY -> if (r.monthlyByWeekday) {
                 val nth = (start.dayOfMonth - 1) / 7 + 1
-                val ord = listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
+                val ord = if (r.lastWeekday) "last" else listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
                 " on the $ord ${start.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}"
             } else {
                 " on day ${start.dayOfMonth}"

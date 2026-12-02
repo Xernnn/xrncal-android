@@ -91,8 +91,8 @@ data class Settings(
     val snoozeMinutes: Int = 10,
 
     // Synchronisation.
-    /** How many years back events are shown and searched; 0 for all. */
-    val historyYears: Int = 3,
+    /** How many years back events are shown and searched; 0 for all (the default, as on the laptop). */
+    val historyYears: Int = 0,
     val syncMinutes: Int = 30,
 
     // Time zone.
@@ -137,8 +137,8 @@ data class Settings(
 
 /** What changes when settings saved by an older version are read. */
 object SettingsMigration {
-    /** 1: 0.1.0, which saved every setting whenever one changed. 2: phase 2. 3: xrncal's colours. */
-    const val VERSION = 3
+    /** 1: 0.1.0, which saved every setting whenever one changed. 2: phase 2. 3: xrncal's colours. 4: all history. */
+    const val VERSION = 4
 
     /**
      * The reminder defaults as read from version [from]: 0.1.0's own defaults (10 minutes, none)
@@ -157,6 +157,13 @@ object SettingsMigration {
      * any other colour was picked and stays.
      */
     fun signal(from: Int, stored: Int): Int = if (from < 3 && stored == Settings.ONE_CALENDAR_RED) Settings.SIGNAL_RED else stored
+
+    /**
+     * The history as read from version [from]: three years, One Calendar's and the default until
+     * version 4, becomes all of it, since every save wrote it whether or not the owner picked it
+     * and the laptop shows every year; any other length was picked and stays.
+     */
+    fun history(from: Int, stored: Int): Int = if (from < 4 && stored == 3) 0 else stored
 }
 
 /** Where [Settings] are kept: preferences on the phone, memory in the tests. */
@@ -236,7 +243,7 @@ class PrefsSettings(private val prefs: SharedPreferences) : SettingsStore() {
             suggestions = bool("suggestions", d.suggestions),
             privateNotifications = bool("privateNotifications", d.privateNotifications),
             snoozeMinutes = int("snoozeMinutes", d.snoozeMinutes),
-            historyYears = int("historyYears", d.historyYears),
+            historyYears = SettingsMigration.history(from, int("historyYears", d.historyYears)),
             syncMinutes = int("syncMinutes", d.syncMinutes),
             deviceZone = bool("deviceZone", d.deviceZone),
             zone = string("zone", d.zone)?.takeIf { it.isNotEmpty() },
