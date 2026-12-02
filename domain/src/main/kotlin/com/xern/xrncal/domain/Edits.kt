@@ -128,6 +128,7 @@ object Edits {
             bump(o)
         } else {
             val ev = master ?: res.events.first { it.uid == occ.uid }
+            val was = SERIES_TEXT.associateWith { ev.component.prop(it)?.value }
             var d = draft
             if (ev.isSeries && occ.recurrenceId != null) {
                 val from = origin(ev, occ)
@@ -154,6 +155,7 @@ object Edits {
             }
             apply(ev.component, d, now, series = true)
             bump(ev.component)
+            followSeries(res, ev, was)
             // No longer a series: its changed dates have nothing to belong to.
             if (d.rrule == null) cal.components.removeAll { it.name == "VEVENT" && it !== ev.component && it.prop("UID")?.value?.trim() == ev.uid && it.has("RECURRENCE-ID") }
         }
@@ -362,6 +364,26 @@ object Edits {
             val m = Regex("""UNTIL=(\d{8})(T\d{6}Z?)?""", RegexOption.IGNORE_CASE).find(rule) ?: return@let
             val day = LocalDate.parse(m.groupValues[1], ICalTime.DATE)
             series.component.set("RRULE", rule.replace(m.value, "UNTIL=" + RepeatRules.until(day, draft.allDay, draft.zone)))
+        }
+    }
+
+    /** What a changed date shares with its series until it is given its own. */
+    private val SERIES_TEXT = listOf("SUMMARY", "LOCATION", "DESCRIPTION", "COLOR")
+
+    /**
+     * A series' changed dates take its new title, place, notes and colour where theirs was the
+     * series' (as the laptop keeps them, and Google shows them): a weekly "Standup" renamed
+     * "Daily standup" stayed "Standup" on the week that had been moved. One with its own stays.
+     */
+    private fun followSeries(res: ParsedResource, series: EventView, was: Map<String, String?>) {
+        for (o in res.overridesOf(series.uid)) for (name in SERIES_TEXT) {
+            val before = was[name]
+            val after = series.component.prop(name)
+            if (before == after?.value) continue
+            val mine = o.component.prop(name)?.value
+            val same = if (name == "COLOR") mine.equals(before, ignoreCase = true) || (mine == null && before == null) else mine.orEmpty() == before.orEmpty()
+            if (!same) continue
+            if (after == null) o.component.remove(name) else o.component.set(name, after.value, after.params.takeIf { it.isNotEmpty() })
         }
     }
 
