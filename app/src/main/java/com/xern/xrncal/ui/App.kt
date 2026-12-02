@@ -423,6 +423,8 @@ fun App(graph: Graph) {
         Screen.Accounts -> {
             var connecting by remember { mutableStateOf(false) }
             var error by remember { mutableStateOf<String?>(null) }
+            // Sign out asks first, with the changes it would throw away (null: not asking).
+            var signingOut by remember { mutableStateOf<Int?>(null) }
             val problems by produceState(emptyList<Problem>(), revision) { value = graph.events.problems() }
             val account = AccountView(graph.account.address, graph.account.user, graph.account.connected, status, calendars.count { it.group == EventRepository.SERVER_GROUP })
             AccountsScreen(
@@ -438,15 +440,19 @@ fun App(graph: Graph) {
                     }
                 },
                 onSync = { scope.launch { graph.syncNow() } },
-                onSignOut = {
+                onSignOut = { scope.launch { signingOut = graph.events.unsent() } },
+                onKeepMine = { id -> scope.launch { graph.events.keepMine(id) } },
+                onKeepTheirs = { id -> scope.launch { runCatching { graph.engine.keepTheirs(id) } } },
+            )
+            signingOut?.let { unsent ->
+                SignOutDialog(unsent, onSignOut = {
+                    signingOut = null
                     scope.launch {
                         graph.signOut()
                         SyncWork.stop(context)
                     }
-                },
-                onKeepMine = { id -> scope.launch { graph.events.keepMine(id) } },
-                onKeepTheirs = { id -> scope.launch { runCatching { graph.engine.keepTheirs(id) } } },
-            )
+                }, onDismiss = { signingOut = null })
+            }
         }
         null -> Unit
     }

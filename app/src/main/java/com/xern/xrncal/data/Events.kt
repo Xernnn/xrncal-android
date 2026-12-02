@@ -300,6 +300,12 @@ class EventRepository(
         History(titles, places)
     }
 
+    /**
+     * The changes made here to the server's calendars and not yet on the server (edits, new events,
+     * deletes, conflicts): what signing out would throw away with those calendars.
+     */
+    suspend fun unsent(): Int = store.calendars().filter { !it.local }.sumOf { c -> store.dirty(c.id).size }
+
     suspend fun problems(): List<Problem> {
         val names = store.calendars().associate { it.id to it.name }
         return store.withProblems().map { Problem(it.id, it.title.ifBlank { "(no title)" }, names[it.calendarId].orEmpty(), it.problem!!) }

@@ -499,7 +499,8 @@ One Calendar's Options list, each a page:
   item 5).
 
 **Accounts** (the drawer, as One Calendar's Accounts): the CalDAV account (address, user,
-password, Connect, Sync now, Sign out), the last sync, and the events that couldn't be sent, each
+password, Connect, Sync now, Sign out, which asks first and counts the changes not yet sent that
+it would throw away), the last sync, and the events that couldn't be sent, each
 with Keep mine and Keep theirs.
 
 ### 12. Home-screen widgets
