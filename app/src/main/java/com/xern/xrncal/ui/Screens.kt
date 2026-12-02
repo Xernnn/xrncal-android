@@ -167,6 +167,26 @@ fun AccountsScreen(
     }
 }
 
+/**
+ * "Sign out?", asked before the server's calendars leave the phone: one tap beside Sync now took
+ * them, and the changes not yet sent went with them. Those are counted when there are any.
+ */
+@Composable
+fun SignOutDialog(unsent: Int, onSignOut: () -> Unit, onDismiss: () -> Unit) {
+    val ink = LocalInk.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sign out?", style = type(18, FontWeight.SemiBold, ink.text)) },
+        text = if (unsent > 0) {
+            { Text(if (unsent == 1) "1 change not sent" else "$unsent changes not sent", style = type(15, color = ink.warn)) }
+        } else {
+            null
+        },
+        confirmButton = { TextButton(onClick = onSignOut) { Text("Sign out", style = type(14, FontWeight.Medium, ink.warn)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
+    )
+}
+
 /** An Options page: One Calendar's blue bar with back and the page's name, then its rows. */
 @Composable
 fun OptionsFrame(title: String, onBack: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {

@@ -394,6 +394,16 @@ fun AccountsPreview() = Themed(dark = true) {
     )
 }
 
+@Preview(name = "Sign out", widthDp = 400, heightDp = 860)
+@Composable
+fun SignOutPreview() = Themed(dark = true) {
+    AccountsScreen(
+        AccountView("https://caldav.example.com/", "alex", true, SyncStatus(lastSync = NOW.toEpochMilli()), 4),
+        emptyList(), look(), false, null, {}, { _, _, _ -> }, {}, {}, {}, {},
+    )
+    SignOutDialog(3, {}, {})
+}
+
 // ---- what other apps hand over: an .ics file with several events ----
 
 @Preview(name = "Import", widthDp = 400, heightDp = 860)
