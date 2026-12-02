@@ -139,7 +139,13 @@ class ReminderPlanner(
     }
 
     companion object {
-        const val LOOK_AHEAD_DAYS = 8L
+        /**
+         * How far ahead reminders are worked out: the longest reminder an event can carry (four
+         * weeks, [Reminders.MAX_MINUTES]) and a week more, so one weeks ahead has its alarm set on
+         * time even when nothing sets the alarm again for a week. Eight days rang a two-week
+         * reminder (another program's) six days late.
+         */
+        const val LOOK_AHEAD_DAYS = Reminders.MAX_MINUTES / 1440L + 7
         /** A reminder at the start itself still shows this long after. */
         const val GRACE_MS = 2 * 60_000L
         /** A rung reminder is remembered this long after its event's start. */

@@ -243,8 +243,9 @@ it, under one mutex.
 
 After every sync, every change, a start of the app, a reboot, an update and a change of time or
 zone, the phone works out the next reminders (occurrences of the shown calendars from a day ago to
-eight days ahead; an event's own VALARMs only: one without any never rings) and sets one exact
-alarm for the soonest. When it goes off, a sync runs first, so an event moved or deleted elsewhere
+five weeks ahead, the longest reminder an event can carry, four weeks, and a week more; up to 1.2.2
+it looked eight days ahead, so another program's two-week reminder rang late; an event's own
+VALARMs only: one without any never rings) and sets one exact alarm for the soonest. When it goes off, a sync runs first, so an event moved or deleted elsewhere
 doesn't ring, but it is waited for 5 seconds at most and goes on by itself after that (up to
 1.1.1, a hung connection could hold the reminder about 75 seconds). Then every reminder due rings, each once (the laptop's rule: one stays
 due until its event starts, and of several overdue only the latest rings), and the next alarm is
