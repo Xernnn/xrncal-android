@@ -54,6 +54,50 @@ data class ResourceIndex(val uid: String, val title: String, val rangeStart: Lon
 }
 
 /**
+ * Whether two copies of a resource read the same to this app (the laptop's readsTheSame): every
+ * VEVENT's title, place and notes, its times and zone, rule, RDATEs and EXDATEs, cancellation,
+ * colour, link, reminders and guests, the series' and each changed date's. How the text is laid
+ * out doesn't count: a server writes a resource back in its own property order (Radicale does),
+ * and each push stamps a new DTSTAMP and LAST-MODIFIED. A copy that can't be read reads as nothing
+ * like the other.
+ */
+object Readings {
+    fun same(a: String, b: String): Boolean {
+        val x = reading(a) ?: return false
+        val y = reading(b) ?: return false
+        return x == y
+    }
+
+    private fun reading(ics: String): List<List<Any?>>? {
+        val res = ParsedResource.parseOrNull(ics, ZoneOffset.UTC) ?: return null
+        // A VEVENT this app can't read (no DTSTART) still counts: one copy may have lost it.
+        if (res.events.size != res.calendar.children("VEVENT").size) return null
+        return res.events.map { v ->
+            listOf(
+                v.uid,
+                v.recurrenceId?.let(::time),
+                v.title,
+                v.location,
+                v.notes,
+                time(v.start!!),
+                v.length,
+                v.rrule?.uppercase(),
+                v.rdates.map(::time).sorted(),
+                v.exdates.map(::time).sorted(),
+                v.cancelled,
+                v.color,
+                v.component.prop("URL")?.value?.trim(),
+                v.reminders,
+                v.component.props("ATTENDEE").map { it.value.trim().lowercase() }.sorted(),
+            )
+        }.sortedBy { "${it[0]} ${it[1] ?: ""}" }
+    }
+
+    /** A time as written: its value (date, wall clock, or UTC) and its zone. */
+    private fun time(t: com.xern.xrncal.domain.ical.ICalTime): String = t.value() + "|" + (t.tzid ?: "")
+}
+
+/**
  * Where a new event goes on a CalDAV server (the laptop app's resourceNameFor). The name is the UID
  * where a server will take that as a name; a UID from another program can be anything, and
  * Radicale refuses `: ' " * ? ,` in a path (and a `/` would name another collection), so such a
