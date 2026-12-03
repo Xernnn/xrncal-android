@@ -127,8 +127,24 @@ private fun between(from: LocalDate, to: LocalDate) = EVENTS.filter { !it.firstD
 
 /** The calendar's top bar, as App draws it. */
 @Composable
-private fun Bar(title: String, subtitle: String? = null) =
-    TopBar(title, subtitle, TODAY.dayOfMonth, CALENDARS, "caldav.example.com", {}, {}, {}, {}, { _, _ -> })
+private fun Bar(title: String, subtitle: String? = null, pending: com.xern.xrncal.data.Pending = com.xern.xrncal.data.Pending.NONE) =
+    TopBar(title, subtitle, TODAY.dayOfMonth, CALENDARS, "caldav.example.com", {}, {}, {}, {}, { _, _ -> }, pending = pending)
+
+/** The dot by the title: a change waiting to be sent, then a failed sync, in both themes. */
+@Preview(name = "Not sent", widthDp = 400, heightDp = 300)
+@Composable
+fun PendingPreview() = Column(Modifier.fillMaxSize()) {
+    for (dark in listOf(true, false)) {
+        Box(Modifier.weight(1f)) {
+            Themed(dark = dark, wallpaper = false) {
+                Column {
+                    Bar("November", pending = com.xern.xrncal.data.Pending.WAITING)
+                    Bar("September 2023", "week 36", pending = com.xern.xrncal.data.Pending.FAILED)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun MonthScreen(dark: Boolean) = Themed(dark = dark) {

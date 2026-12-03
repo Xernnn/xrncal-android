@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xern.xrncal.data.CalendarInfo
 import com.xern.xrncal.data.EventRepository
+import com.xern.xrncal.data.Pending
 import com.xern.xrncal.data.View
 
 /**
@@ -77,6 +79,7 @@ fun TopBar(
     onToday: () -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onJump: () -> Unit = {},
+    pending: Pending = Pending.NONE,
 ) {
     val ink = LocalInk.current
     var adding by remember { mutableStateOf(false) }
@@ -84,13 +87,16 @@ fun TopBar(
     Row(Modifier.fillMaxWidth().background(ink.bar).statusBarsPadding().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(Icons.Filled.Menu, onMenu, description = "Menu")
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Text(
-                title,
-                style = type(22, color = ink.text),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable(onClickLabel = "Jump to a date", role = Role.Button, onClick = onJump),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = type(22, color = ink.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = "Jump to a date", role = Role.Button, onClick = onJump),
+                )
+                PendingDot(pending)
+            }
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -117,6 +123,18 @@ fun TopBar(
         }
         TodayButton(today, onToday, onLongClick = onJump)
     }
+}
+
+/** The mark beside the title ([Pending]): the accent while changes wait, the warning colour when the sync failed. */
+@Composable
+fun PendingDot(pending: Pending) {
+    if (pending == Pending.NONE) return
+    val ink = LocalInk.current
+    val name = if (pending == Pending.FAILED) "Sync failed" else "Not sent"
+    Box(
+        Modifier.padding(start = 8.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(if (pending == Pending.FAILED) ink.warn else ink.accent).semantics { contentDescription = name },
+    )
 }
 
 /**
