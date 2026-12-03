@@ -139,14 +139,15 @@ fun PendingDot(pending: Pending) {
 
 /**
  * One Calendar's filter: every calendar with a checkbox in its colour, by account (the server's,
- * the phone's), the holiday calendars last. It stays open while boxes are ticked.
+ * the phone's, the subscriptions), the holiday calendars last. It stays open while boxes are
+ * ticked.
  */
 @Composable
 fun FilterList(calendars: List<CalendarInfo>, serverName: String, onToggle: (String, Boolean) -> Unit) {
     val ink = LocalInk.current
     Column(Modifier.widthIn(min = 220.dp, max = 300.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
         var first = true
-        for ((group, title) in listOf(EventRepository.SERVER_GROUP to serverName, EventRepository.LOCAL_GROUP to "Phone", EventRepository.HOLIDAY_GROUP to "Holidays")) {
+        for ((group, title) in listOf(EventRepository.SERVER_GROUP to serverName, EventRepository.LOCAL_GROUP to "Phone", EventRepository.FEED_GROUP to "Subscriptions", EventRepository.HOLIDAY_GROUP to "Holidays")) {
             val list = calendars.filter { it.group == group }
             if (list.isEmpty()) continue
             if (!first) HorizontalDivider(color = ink.line)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CalendarViewDay
 import androidx.compose.material.icons.outlined.CalendarViewWeek
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
@@ -58,6 +61,7 @@ import com.xern.xrncal.data.Clock
 import com.xern.xrncal.data.EventRepository
 import com.xern.xrncal.data.Problem
 import com.xern.xrncal.data.Settings
+import com.xern.xrncal.data.Subscription
 import com.xern.xrncal.data.View
 import com.xern.xrncal.domain.EventLength
 import com.xern.xrncal.domain.Occurrence
@@ -107,6 +111,8 @@ data class AccountView(val address: String, val user: String, val connected: Boo
 /**
  * The events that couldn't be sent, each with Keep mine and Keep theirs, and the CalDAV account
  * (One Calendar's Accounts): address, user, password, Connect, Sync now, Sign out, the last sync.
+ * Then the calendars subscribed to by link, each with its host and last fetch (or why it failed),
+ * Refresh and Remove, and the link and name to subscribe to another, as the laptop's Accounts.
  */
 @Composable
 fun AccountsScreen(
@@ -121,6 +127,13 @@ fun AccountsScreen(
     onSignOut: () -> Unit,
     onKeepMine: (String) -> Unit,
     onKeepTheirs: (String) -> Unit,
+    feeds: List<Subscription> = emptyList(),
+    subscribing: Boolean = false,
+    feedError: String? = null,
+    refreshing: String? = null,
+    onSubscribe: (String, String) -> Unit = { _, _ -> },
+    onRefreshFeed: (String) -> Unit = {},
+    onRemoveFeed: (String) -> Unit = {},
 ) = OptionsFrame("Accounts", onBack) {
     val ink = LocalInk.current
     Section("CalDAV")
@@ -165,6 +178,53 @@ fun AccountsScreen(
             }
         }
     }
+    Section("Subscriptions")
+    for (f in feeds) FeedRow(f, look, refreshing == f.id, { onRefreshFeed(f.id) }, { onRemoveFeed(f.id) })
+    // Emptied once a subscription is added.
+    var link by remember(feeds.size) { mutableStateOf("") }
+    var name by remember(feeds.size) { mutableStateOf("") }
+    SmallLabel("Link")
+    Field(link, { link = it }, Modifier.padding(horizontal = 16.dp))
+    SmallLabel("Name")
+    Field(name, { name = it }, Modifier.padding(horizontal = 16.dp))
+    TextButton(onClick = { onSubscribe(link, name) }, enabled = !subscribing && link.isNotBlank(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+        Text(if (subscribing) "Subscribing" else "Subscribe", style = type(15, FontWeight.SemiBold, ink.accent))
+    }
+    if (feedError != null) Text(feedError, style = type(14, color = ink.warn), modifier = Modifier.padding(horizontal = 20.dp))
+}
+
+/** A subscription: its colour, name, and host with the last fetch or why it failed; Refresh and Remove. */
+@Composable
+private fun FeedRow(f: Subscription, look: Look, refreshing: Boolean, onRefresh: () -> Unit, onRemove: () -> Unit) {
+    val ink = LocalInk.current
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(f.color)))
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(f.name, style = type(16, FontWeight.Medium, ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val fetched = if (f.refreshedAt > 0) {
+                val at = Instant.ofEpochMilli(f.refreshedAt).atZone(look.zone)
+                Format.dayShort(at.toLocalDate()) + " " + Format.time(at.toLocalTime(), look.h24)
+            } else {
+                null
+            }
+            val line = listOfNotNull(f.host.ifEmpty { null }, f.error ?: fetched).joinToString(" · ")
+            Text(line, style = type(13, color = if (f.error != null) ink.warn else ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        androidx.compose.material3.IconButton(onClick = onRefresh, enabled = !refreshing) { Icon(Icons.Outlined.Refresh, contentDescription = "Refresh ${f.name}", tint = if (refreshing) ink.faint else ink.muted) }
+        androidx.compose.material3.IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, contentDescription = "Remove ${f.name}", tint = ink.muted) }
+    }
+}
+
+/** "Remove …?", asked before a subscription and its events leave the phone. */
+@Composable
+fun RemoveFeedDialog(name: String, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    val ink = LocalInk.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remove $name?", style = type(18, FontWeight.SemiBold, ink.text)) },
+        confirmButton = { TextButton(onClick = onRemove) { Text("Remove", style = type(14, FontWeight.Medium, ink.warn)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
+    )
 }
 
 /**

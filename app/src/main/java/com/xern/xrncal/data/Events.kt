@@ -65,7 +65,7 @@ class EventRepository(
     suspend fun calendars(): List<CalendarInfo> {
         val s = settings()
         val stored = store.calendars().map { c ->
-            CalendarInfo(c.id, c.name, c.color, c.readOnly, c.shown, if (c.local) LOCAL_GROUP else SERVER_GROUP)
+            CalendarInfo(c.id, c.name, c.color, c.readOnly, c.shown, if (c.local) LOCAL_GROUP else if (c.feed) FEED_GROUP else SERVER_GROUP)
         }
         val holidays = HolidayCalendar.entries.map { CalendarInfo(it.id, it.title, s.holidayColors[it.id] ?: it.color, true, it.id in s.holidays, HOLIDAY_GROUP) }
         return stored + holidays
@@ -73,14 +73,14 @@ class EventRepository(
 
     /**
      * A calendar's colour, picked here: a server calendar's is written to the server at the next
-     * sync (CalDAV PROPPATCH), the phone's own and the holiday calendars' stay here.
+     * sync (CalDAV PROPPATCH), the phone's own, a subscription's and the holiday calendars' stay here.
      */
     suspend fun setColor(id: String, color: Int, settingsStore: SettingsStore) {
         if (HolidayCalendar.of(id) != null) {
             settingsStore.update { it.copy(holidayColors = it.holidayColors + (id to color)) }
         } else {
             val c = store.calendar(id) ?: return
-            store.putCalendar(c.copy(color = color, colorState = if (c.local) CalendarEntity.COLOR_SERVER else CalendarEntity.COLOR_TO_SEND, lastError = null))
+            store.putCalendar(c.copy(color = color, colorState = if (c.account != CalendarEntity.CALDAV) CalendarEntity.COLOR_SERVER else CalendarEntity.COLOR_TO_SEND, lastError = null))
         }
         changed()
     }
@@ -322,7 +322,7 @@ class EventRepository(
      * The changes made here to the server's calendars and not yet on the server (edits, new events,
      * deletes, conflicts): what signing out would throw away with those calendars.
      */
-    suspend fun unsent(): Int = store.calendars().filter { !it.local }.sumOf { c -> store.dirty(c.id).size }
+    suspend fun unsent(): Int = store.calendars().filter { it.account == CalendarEntity.CALDAV }.sumOf { c -> store.dirty(c.id).size }
 
     /**
      * The mark for the server's calendars ([Pending]): [syncError] is the last sync's failure, ""
@@ -357,5 +357,6 @@ class EventRepository(
         const val SERVER_GROUP = "server"
         const val LOCAL_GROUP = "local"
         const val HOLIDAY_GROUP = "holidays"
+        const val FEED_GROUP = "feeds"
     }
 }

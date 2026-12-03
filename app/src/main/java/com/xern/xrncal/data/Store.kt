@@ -22,7 +22,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** A calendar: a CalDAV collection (its URL is its id) or the phone's own. */
+/**
+ * A calendar: a CalDAV collection (its URL is its id), the phone's own, or a subscription to a
+ * published .ics feed ([FEED], read-only, refreshed from [feedUrl]).
+ */
 @Entity(tableName = "calendars")
 data class CalendarEntity(
     @PrimaryKey val id: String,
@@ -44,12 +47,18 @@ data class CalendarEntity(
      * ([COLOR_HERE]).
      */
     @androidx.room.ColumnInfo(defaultValue = "0") val colorState: Int = COLOR_SERVER,
+    /** A subscription's link (its [ctag] is the hash of the last copy fetched). */
+    val feedUrl: String? = null,
+    /** When a subscription was last fetched, in epoch milliseconds; 0 for never. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val refreshedAt: Long = 0,
 ) {
     val local: Boolean get() = account == LOCAL
+    val feed: Boolean get() = account == FEED
 
     companion object {
         const val CALDAV = "caldav"
         const val LOCAL = "local"
+        const val FEED = "feed"
         const val NO_SYNC_COLLECTION = "-"
         const val COLOR_SERVER = 0
         const val COLOR_TO_SEND = 1
@@ -167,7 +176,7 @@ interface ResourceDao {
     suspend fun deleteCalendar(calendarId: String)
 }
 
-@Database(entities = [CalendarEntity::class, ResourceEntity::class], version = 2, exportSchema = true)
+@Database(entities = [CalendarEntity::class, ResourceEntity::class], version = 3, exportSchema = true)
 abstract class CalendarDatabase : RoomDatabase() {
     abstract fun calendars(): CalendarDao
     abstract fun resources(): ResourceDao
@@ -180,8 +189,16 @@ abstract class CalendarDatabase : RoomDatabase() {
             }
         }
 
+        /** 3: calendars subscribed to by link: the link and when it was last fetched. */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE calendars ADD COLUMN feedUrl TEXT")
+                db.execSQL("ALTER TABLE calendars ADD COLUMN refreshedAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun open(context: Context): CalendarDatabase =
-            Room.databaseBuilder(context, CalendarDatabase::class.java, "calendar.db").addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, CalendarDatabase::class.java, "calendar.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 }
 
@@ -225,6 +242,8 @@ abstract class CalendarStore {
         suspend fun byUid(calendarId: String, uid: String): ResourceEntity?
         suspend fun put(r: ResourceEntity)
         suspend fun delete(id: String)
+        /** Every resource of [calendarId] gone. */
+        suspend fun clear(calendarId: String)
     }
 
     /** A change made here: kept, and marked to be sent. */
@@ -355,6 +374,18 @@ abstract class CalendarStore {
         changed()
     }
 
+    /**
+     * A subscription's events, replaced by what its feed holds now ([rows], each under the id its
+     * UID gives it), in one step: the views read once, and never see the calendar half empty.
+     */
+    suspend fun replaceFeed(calendarId: String, rows: List<ResourceEntity>) {
+        atomically {
+            clear(calendarId)
+            for (r in rows) put(r)
+        }
+        changed()
+    }
+
     /** A resource made here by the sync, as it is (for tests and the local calendar's first start). */
     suspend fun putRaw(r: ResourceEntity) {
         atomically { put(r) }
@@ -395,6 +426,7 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
         override suspend fun byUid(calendarId: String, uid: String) = res.byUid(calendarId, uid)
         override suspend fun put(r: ResourceEntity) = res.put(r)
         override suspend fun delete(id: String) = res.delete(id)
+        override suspend fun clear(calendarId: String) = res.deleteCalendar(calendarId)
     }
 
     override suspend fun <T> atomically(block: suspend Ops.() -> T): T = db.withTransaction { ops.block() }
@@ -443,6 +475,9 @@ class MemoryCalendarStore : CalendarStore() {
         }
         override suspend fun delete(id: String) {
             rows.remove(id)
+        }
+        override suspend fun clear(calendarId: String) {
+            rows.values.removeAll { it.calendarId == calendarId }
         }
     }
 
