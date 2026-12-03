@@ -338,7 +338,7 @@ private fun BackgroundRows() {
         battery = com.xern.xrncal.work.BatteryExemption.exempt(context)
         onPauseOrDispose { }
     }
-    autostart?.let { on -> StateRow("Autostart", if (on) "On" else "Off", on) { runCatching { com.xern.xrncal.work.OemAutostart.open(context) } } }
+    autostart?.let { on -> StateRow("Autostart", if (on) "On" else "Off", on) { val _ = runCatching { com.xern.xrncal.work.OemAutostart.open(context) } } }
     StateRow("Battery", if (battery) "Unrestricted" else "Optimised", battery) { com.xern.xrncal.work.BatteryExemption.ask(context) }
 }
 
