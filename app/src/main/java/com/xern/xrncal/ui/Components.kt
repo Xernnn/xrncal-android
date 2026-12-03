@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,9 +95,15 @@ fun rememberNow(): Instant {
 
 /** One Calendar's Today button: a calendar glyph with today's day number in it. */
 @Composable
-fun TodayButton(day: Int, onClick: () -> Unit) {
+fun TodayButton(day: Int, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val ink = LocalInk.current
-    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "Today" }) {
+    // An icon button's size and ripple, with a long press beside the tap (Jump to a date).
+    Box(
+        Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onLongClickLabel = if (onLongClick != null) "Jump to a date" else null, onLongClick = onLongClick, onClick = onClick)
+            .semantics { contentDescription = "Today" },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(24.dp)) {
                 val stroke = 1.8.dp.toPx()

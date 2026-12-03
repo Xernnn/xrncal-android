@@ -116,6 +116,8 @@ fun App(graph: Graph) {
     val anchorState = remember { Anchor(today) }
     var anchor by anchorState::date
     var popup by remember { mutableStateOf<LocalDate?>(null) }
+    // The month picker (Jump), open while not null: the month on screen when it was opened.
+    var jumping by remember { mutableStateOf<YearMonth?>(null) }
     var asking by remember { mutableStateOf<Pair<String, (Scope) -> Unit>?>(null) }
     var undo by remember { mutableStateOf<EventRepository.Undo?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -217,6 +219,7 @@ fun App(graph: Graph) {
                 onAdd = { add(if (view == View.DAY || YearMonth.from(anchor) != YearMonth.from(today)) anchor else today) },
                 onToday = { todayAction() },
                 onToggle = { id, on -> scope.launch { graph.events.setShown(id, on, graph.settings) } },
+                onJump = { jumping = YearMonth.from(anchor) },
             )
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
                 key(view, firstDay, anchorState.turn) {
@@ -343,6 +346,14 @@ fun App(graph: Graph) {
                 }
             }
         }
+    }
+
+    // The pager is made again at the month picked, in whichever view is open.
+    jumping?.let { shown ->
+        JumpDialog(shown, today, onPick = { ym ->
+            jumping = null
+            anchorState.jump(Jump.dateOf(ym, today))
+        }, onDismiss = { jumping = null })
     }
 
     popup?.let { day ->

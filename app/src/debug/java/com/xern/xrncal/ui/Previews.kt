@@ -158,6 +158,24 @@ fun DayPopupPreview() = Themed(dark = true) {
     }
 }
 
+@Preview(name = "Jump to a date", widthDp = 400, heightDp = 860)
+@Composable
+fun JumpPreview() = Themed(dark = true) {
+    Box(Modifier.fillMaxSize()) {
+        MonthScreen(true)
+        JumpDialog(YearMonth.of(2026, 9), TODAY, {}, {})
+    }
+}
+
+@Preview(name = "Jump to a date, light", widthDp = 400, heightDp = 860)
+@Composable
+fun JumpLightPreview() = Themed(dark = false) {
+    Box(Modifier.fillMaxSize()) {
+        MonthScreen(false)
+        JumpDialog(YearMonth.of(2023, 9), TODAY, {}, {})
+    }
+}
+
 @Composable
 private fun ListScreen(dark: Boolean) = Themed(dark = dark) {
     val ym = YearMonth.of(2026, 11)
