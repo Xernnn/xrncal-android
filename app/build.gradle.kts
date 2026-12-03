@@ -17,7 +17,10 @@ val xrnSigning: Properties? = rootProject.file("../xrn-signing.properties").take
 
 android {
     namespace = "com.xern.xrncal"
-    compileSdk = 35
+    // Compose 1.13 and core 1.19 ask for 37.1 or later.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.xern.xrncal"
