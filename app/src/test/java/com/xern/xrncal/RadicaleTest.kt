@@ -1,10 +1,12 @@
 package com.xern.xrncal
 
+import com.xern.xrncal.data.CalDav
 import com.xern.xrncal.data.CalendarEntity
 import com.xern.xrncal.data.DavFailure
 import com.xern.xrncal.data.EventRepository
 import com.xern.xrncal.data.MemoryAccount
 import com.xern.xrncal.data.MemoryCalendarStore
+import com.xern.xrncal.data.OkCalDav
 import com.xern.xrncal.data.ResourceEntity
 import com.xern.xrncal.data.Settings
 import com.xern.xrncal.data.SyncEngine
@@ -504,5 +506,94 @@ class RadicaleTest {
         val other = Phone()
         other.sync()
         assertEquals(listOf(com.xern.xrncal.domain.EventReminder(15)), other.one("Dentist").reminders)
+    }
+
+    // ---- a PUT whose answer was lost ----
+
+    /** A connection that drops, when told to, after the server took a PUT: the phone never hears it went through. */
+    private class LosingDav(private val real: CalDav) : CalDav by real {
+        @Volatile var loseNext = false
+
+        override fun put(href: String, ics: String, etag: String?, create: Boolean): Pair<Int, String?> {
+            val answer = real.put(href, ics, etag, create)
+            if (loseNext && answer.first in 200..299) {
+                loseNext = false
+                throw DavFailure(0, "connection reset")
+            }
+            return answer
+        }
+    }
+
+    /** The phone signed in over a [LosingDav]. */
+    private inner class LosingPhone {
+        val phone = Phone()
+        val dav = LosingDav(OkCalDav(phone.account.address, user, password))
+        val engine = SyncEngine(phone.store, phone.account, Dispatchers.IO) { dav }
+
+        init {
+            runBlocking { engine.connect() }
+        }
+
+        fun sync() = runBlocking { engine.sync() }
+
+        /** A sync whose PUT reaches the server and whose answer is lost on the way back. */
+        fun syncLosingTheAnswer() {
+            dav.loseNext = true
+            assertEquals(0, (runCatching { sync() }.exceptionOrNull() as DavFailure).status)
+        }
+    }
+
+    private fun lines(text: String) = text.replace("\r\n", "\n").trim()
+
+    @Test
+    fun anEditWhoseAnswerWasLostIsNoConflictThoughTheServerRewroteIt() {
+        val p = LosingPhone()
+        val id = runBlocking { p.phone.events.create(work, draft("Physio", "2026-11-26", "09:00", "10:00")) }
+        p.sync()
+        val href = p.phone.rows().single { it.id == id }.href!!
+        // Radicale keeps the event in its own property order: the text differs from what was sent.
+        assertNotEquals(lines(p.phone.rows().single { it.id == id }.ics), lines(laptopGet(href)!!))
+        val occ = p.phone.one("Physio")
+        val edit = runBlocking { p.phone.events.draft(occ, Scope.ALL)!! }.copy(title = "Physio (room 2)")
+        runBlocking { p.phone.events.update(occ, edit, Scope.ALL) }
+        p.syncLosingTheAnswer()
+        assertTrue(laptopGet(href)!!.contains("SUMMARY:Physio (room 2)"))
+        // The next sync sends it again with the old ETag and gets 412: the server holds this very
+        // edit, so it went through, and there is nothing to settle.
+        assertEquals(0, p.sync().problems)
+        val row = p.phone.rows().single { it.id == id }
+        assertTrue(!row.dirty && row.problem == null)
+        assertEquals(listOf("Physio (room 2)"), p.phone.titles().filter { it.startsWith("Physio") })
+        assertEquals(0, p.sync().pushed)
+    }
+
+    @Test
+    fun aDateOfASeriesMovedWithItsAnswerLostIsNoConflict() {
+        val p = LosingPhone()
+        val id = runBlocking { p.phone.events.create(work, draft("Choir", "2026-11-23", "18:00", "19:00").copy(rrule = "FREQ=WEEKLY;COUNT=4")) }
+        p.sync()
+        val second = p.phone.week("2026-11-30", "2026-11-30").single { it.title == "Choir" }
+        val moved = runBlocking { p.phone.events.draft(second, Scope.THIS)!! }.copy(title = "Choir (hall B)", startTime = LocalTime.parse("19:00"), endTime = LocalTime.parse("20:00"))
+        runBlocking { p.phone.events.update(second, moved, Scope.THIS) }
+        p.syncLosingTheAnswer()
+        assertEquals(0, p.sync().problems)
+        val row = p.phone.rows().single { it.id == id }
+        assertTrue(!row.dirty && row.problem == null)
+        assertEquals(listOf("Choir", "Choir (hall B)"), p.phone.titles("2026-11-23", "2026-12-06").filter { it.startsWith("Choir") })
+    }
+
+    @Test
+    fun aChangeMadeElsewhereAfterTheLostAnswerIsStillAConflict() {
+        val p = LosingPhone()
+        val id = runBlocking { p.phone.events.create(work, draft("Physio", "2026-11-26", "09:00", "10:00")) }
+        p.sync()
+        val href = p.phone.rows().single { it.id == id }.href!!
+        val occ = p.phone.one("Physio")
+        runBlocking { p.phone.events.update(occ, runBlocking { p.phone.events.draft(occ, Scope.ALL)!! }.copy(title = "Physio (room 2)"), Scope.ALL) }
+        p.syncLosingTheAnswer()
+        // The laptop changes it before the phone syncs again: that is a real conflict.
+        laptopPut(href, laptopGet(href)!!.replace("SUMMARY:Physio (room 2)", "SUMMARY:Physio (room 3)"))
+        assertEquals(1, p.sync().problems)
+        assertEquals(ResourceEntity.CONFLICT, p.phone.rows().single { it.id == id }.problem)
     }
 }

@@ -200,8 +200,10 @@ class SyncEngine(
                 status == 412 -> {
                     val theirs = dav.get(href)
                     // A PUT whose answer was lost the first time (a dropped connection, a sync
-                    // stopped): the server holds just what is sent, so it went through.
-                    if (theirs?.ics?.let(::sameText) == sameText(r.ics)) {
+                    // stopped): the server holds what is sent, so it went through. Compared by
+                    // what the app reads of it, not as text: Radicale writes a resource back in
+                    // its own property order, so the text never matched there.
+                    if (theirs?.ics?.let { sameText(it) == sameText(r.ics) || com.xern.xrncal.domain.Readings.same(it, r.ics) } == true) {
                         store.pushed(r, href, theirs.etag)
                         sent++
                     } else {
