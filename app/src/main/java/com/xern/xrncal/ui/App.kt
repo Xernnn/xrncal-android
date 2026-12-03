@@ -426,6 +426,7 @@ fun App(graph: Graph) {
                     if (cal != null) stack += Screen.Edit(EditorState(state.draft().copy(reminders = state.reminders ?: defaults.forNew(state.allDay)), cal), null)
                 },
                 onShare = occ?.let { o -> { scope.launch { shareEvent(context, o.title, graph.events.shareText(o)) } } },
+                onShareText = occ?.let { o -> { shareText(context, o.title, Format.shareText(o, look.h24, zone)) } },
                 onKeepMine = { occ?.let { o -> scope.launch { graph.events.keepMine(o.resourceId); close() } } },
                 onKeepTheirs = {
                     occ?.let { o ->
@@ -591,6 +592,15 @@ private suspend fun shareEvent(context: android.content.Context, title: String, 
         .putExtra(android.content.Intent.EXTRA_STREAM, uri)
         .putExtra(android.content.Intent.EXTRA_SUBJECT, title)
         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(android.content.Intent.createChooser(send, "Share"))
+}
+
+/** An event as plain text through Android's share sheet, for a chat ([Format.shareText]). */
+private fun shareText(context: android.content.Context, title: String, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+        .putExtra(android.content.Intent.EXTRA_SUBJECT, title)
     context.startActivity(android.content.Intent.createChooser(send, "Share"))
 }
 

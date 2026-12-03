@@ -225,7 +225,7 @@ val LocalLocked = compositionLocalOf { false }
 
 /**
  * The editor, opened straight from an event as One Calendar and the laptop do (docs/spec.md, phase
- * 2 item 8): the bar in the event's colour with ✕, "Add" or "Edit", ⋮ (Copy, Share), Delete and
+ * 2 item 8): the bar in the event's colour with ✕, "Add" or "Edit", ⋮ (Copy, Share as text, Share as .ics), Delete and
  * ✓; then Subject, Calendar with the event's colour, All day, Start and End (date, time, time
  * zone; the lunar date under the start), Repeat, Location, Reminder and Description. An event
  * that couldn't be sent says why at the top, with Keep mine and Keep theirs. A [locked] event (a
@@ -245,6 +245,7 @@ fun EditorScreen(
     onDelete: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    onShareText: (() -> Unit)? = null,
     onKeepMine: () -> Unit = {},
     onKeepTheirs: () -> Unit = {},
     aids: EditorAids = EditorAids(),
@@ -272,7 +273,11 @@ fun EditorScreen(
                             menu = false
                             onCopy()
                         })
-                        if (onShare != null) DropdownMenuItem(text = { Text("Share", style = type(15)) }, onClick = {
+                        if (onShareText != null) DropdownMenuItem(text = { Text("Share as text", style = type(15)) }, onClick = {
+                            menu = false
+                            onShareText()
+                        })
+                        if (onShare != null) DropdownMenuItem(text = { Text("Share as .ics", style = type(15)) }, onClick = {
                             menu = false
                             onShare()
                         })

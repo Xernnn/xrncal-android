@@ -305,7 +305,7 @@ fun DayBusyAllDayPreview() = Themed(dark = true) {
 @Composable
 fun ConflictPreview() = Themed(dark = true) {
     val state = EditorState(EventDraft("Dentist", false, LocalDate.of(2026, 11, 26), LocalTime.of(16, 0), LocalDate.of(2026, 11, 26), LocalTime.of(17, 0), ZONE, reminders = listOf(EventReminder(30)), location = "12 Made-up Street"), "home")
-    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, syncProblem = "conflict", onDelete = {}, onCopy = {}, onShare = {})
+    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, syncProblem = "conflict", onDelete = {}, onCopy = {}, onShare = {}, onShareText = {})
 }
 
 @Preview(name = "Holiday", widthDp = 400, heightDp = 860)
@@ -313,7 +313,7 @@ fun ConflictPreview() = Themed(dark = true) {
 fun LockedPreview() = Themed(dark = true) {
     val h = EVENTS.first { it.calendarId == HolidayCalendar.VIETNAM.id }
     val state = EditorState(EventDraft(h.title, true, h.firstDay, LocalTime.MIDNIGHT, h.lastDay, LocalTime.MIDNIGHT, ZONE, notes = h.notes, color = h.color), h.calendarId)
-    EditorScreen(state, false, CALENDARS.filter { it.id == h.calendarId }, look(), {}, {}, locked = true, onCopy = {}, onShare = {})
+    EditorScreen(state, false, CALENDARS.filter { it.id == h.calendarId }, look(), {}, {}, locked = true, onCopy = {}, onShare = {}, onShareText = {})
 }
 
 @Preview(name = "Editor", widthDp = 400, heightDp = 1200)
@@ -323,7 +323,7 @@ fun EditorPreview() = Themed(dark = false) {
         EventDraft("Phở with Tuấn", false, LocalDate.of(2026, 11, 27), LocalTime.of(18, 30), LocalDate.of(2026, 11, 27), LocalTime.of(20, 0), ZONE, "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR", listOf(EventReminder(30)), "Phở Made-up, District 3", ""),
         "family",
     )
-    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, aids = EditorAids(emoji = true))
+    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, onShareText = {}, aids = EditorAids(emoji = true))
 }
 
 @Preview(name = "Add", widthDp = 400, heightDp = 860)
