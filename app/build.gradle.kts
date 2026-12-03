@@ -17,16 +17,19 @@ val xrnSigning: Properties? = rootProject.file("../xrn-signing.properties").take
 
 android {
     namespace = "com.xern.xrncal"
-    compileSdk = 35
+    // Compose 1.13 and core 1.19 ask for 37.1 or later.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.xern.xrncal"
         // Android 12: exact alarms under the rules this app follows (USE_EXACT_ALARM from 13,
         // SCHEDULE_EXACT_ALARM on 12). The phone this is for runs 15.
         minSdk = 31
-        targetSdk = 35
-        versionCode = 15
-        versionName = "1.2.3"
+        targetSdk = 37
+        versionCode = 16
+        versionName = "1.2.4"
     }
 
     signingConfigs {

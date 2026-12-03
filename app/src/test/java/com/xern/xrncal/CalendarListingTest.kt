@@ -53,7 +53,7 @@ class CalendarListingTest {
     fun stop() = server.stop(0)
 
     private fun answer(ex: HttpExchange) {
-        ex.requestBody.readBytes()
+        val _ = ex.requestBody.readBytes()
         val path = ex.requestURI.path
         val (status, body) = when {
             ex.requestMethod == "PROPFIND" && path == homePath -> homeStatus to (if (homeStatus == 207) listing() else "")
