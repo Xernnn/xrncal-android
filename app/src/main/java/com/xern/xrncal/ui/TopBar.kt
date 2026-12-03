@@ -62,7 +62,7 @@ import com.xern.xrncal.data.View
  * One Calendar's top bar: the menu, the period's title with its subtitle under it ("week 48" in
  * the week, the month in the day; tapping it zooms out to the month), then `+` (a menu with "Add
  * appointment"), the filter (the calendars, each with a checkbox in its colour) and Today (today's
- * date in a calendar glyph).
+ * date in a calendar glyph). Tapping the title, or holding Today, opens [Jump]'s month picker.
  */
 @Composable
 fun TopBar(
@@ -76,6 +76,7 @@ fun TopBar(
     onAdd: () -> Unit,
     onToday: () -> Unit,
     onToggle: (String, Boolean) -> Unit,
+    onJump: () -> Unit = {},
 ) {
     val ink = LocalInk.current
     var adding by remember { mutableStateOf(false) }
@@ -83,7 +84,13 @@ fun TopBar(
     Row(Modifier.fillMaxWidth().background(ink.bar).statusBarsPadding().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(Icons.Filled.Menu, onMenu, description = "Menu")
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Text(title, style = type(22, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = type(22, color = ink.text),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(onClickLabel = "Jump to a date", role = Role.Button, onClick = onJump),
+            )
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -108,7 +115,7 @@ fun TopBar(
                 FilterList(calendars, serverName, onToggle)
             }
         }
-        TodayButton(today, onToday)
+        TodayButton(today, onToday, onLongClick = onJump)
     }
 }
 
