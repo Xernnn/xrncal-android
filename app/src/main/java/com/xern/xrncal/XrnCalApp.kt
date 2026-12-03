@@ -45,8 +45,9 @@ class XrnCalApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = Graph.android(this)
-        // The background sync, booked while an account is set; WorkManager keeps it across reboots.
-        if (graph.account.connected) SyncWork.keep(this, graph.settings.value.syncMinutes)
+        // The background sync, booked while an account or a subscription is set; WorkManager keeps
+        // it across reboots.
+        graph.scope.launch { if (graph.wantsSync()) SyncWork.keep(this@XrnCalApp, graph.settings.value.syncMinutes) }
         // HyperOS turns Autostart off at every install: say so while it is.
         com.xern.xrncal.work.OemAutostart.check(this)
     }
@@ -92,6 +93,8 @@ class Graph(
     val refreshWidgets: () -> Unit = {},
     /** The reminders' notification channels kept to the calendars (id to name): one each. */
     private val keepChannels: (List<Pair<String, String>>) -> Unit = {},
+    /** Fetches subscribed calendars' feeds. */
+    feedClient: com.xern.xrncal.data.FeedClient = com.xern.xrncal.data.OkFeeds(),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _status = MutableStateFlow(SyncStatus(lastSync = account.lastSync, error = account.lastError))
@@ -100,6 +103,10 @@ class Graph(
     val engine = SyncEngine(store, account, client = client)
     val events = EventRepository(store, { settings.value }, zone, clock, changed = { changedHere() })
     val reminders = ReminderPlanner(events, { settings.value }, rungLog, alarms, zone, clock, snoozes)
+    val feeds = com.xern.xrncal.data.Subscriptions(store, zone, clock, feedClient)
+
+    /** Whether there is a subscription, so a sync has something to do without an account. */
+    @Volatile private var subscribed = false
 
     /** [syncSoon]'s sync: one waiting out its delay, whether one is running, and whether to run again after it. */
     private val soon = Any()
@@ -138,7 +145,7 @@ class Graph(
      * marked sent and come back as a conflict: the sync finishes, and another one follows it.
      */
     fun syncSoon(delayMs: Long = 2_000) {
-        if (!account.connected) return
+        if (!account.connected && !subscribed) return
         synchronized(soon) {
             if (running) {
                 again = true
@@ -171,11 +178,20 @@ class Graph(
      * network (the background sync asks): a server out of reach then says nothing about the server,
      * so the sync line keeps what it said.
      */
-    suspend fun syncNow(refused: () -> Boolean = { false }): SyncEnd {
-        if (!account.connected) return SyncEnd.DONE
+    suspend fun syncNow(refused: () -> Boolean = { false }, everyFeed: Boolean = false): SyncEnd {
+        if (!account.connected) {
+            // The subscriptions alone: each feed's failure is its own, shown in Accounts.
+            if (feeds.refreshDue(everyFeed)) {
+                reminders.rearm()
+                refreshWidgets()
+            }
+            channels()
+            return SyncEnd.DONE
+        }
         _status.value = _status.value.copy(running = true)
         var end = SyncEnd.FAILED
         val error = try {
+            feeds.refreshDue(everyFeed)
             engine.sync()
             account.lastSync = clock().toEpochMilli()
             end = SyncEnd.DONE
@@ -238,7 +254,54 @@ class Graph(
         }
     }
 
-    /** Signs out: the account's calendars leave the phone (the server keeps them); the phone's own stay. */
+    /**
+     * Subscribes to a feed by its link ([com.xern.xrncal.data.Subscriptions.add]); returns what
+     * went wrong, or null. Its events ring and show at once, and the sync refreshes it from then on.
+     */
+    suspend fun subscribe(link: String, name: String): String? = try {
+        feeds.add(link, name)
+        subscribed = true
+        reminders.rearm()
+        refreshWidgets()
+        channels()
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: java.io.IOException) {
+        e.message ?: "Not reachable"
+    } catch (e: IllegalArgumentException) {
+        e.message ?: com.xern.xrncal.domain.Feeds.NOT_A_LINK
+    }
+
+    /** A subscription gone, with its events. */
+    suspend fun unsubscribe(id: String) {
+        feeds.remove(id)
+        subscribed = feeds.any()
+        reminders.rearm()
+        refreshWidgets()
+        channels()
+    }
+
+    /** A subscription fetched again now (its row's refresh); returns what went wrong, or null. */
+    suspend fun refreshFeed(id: String): String? = try {
+        if (feeds.refresh(id) > 0) {
+            reminders.rearm()
+            refreshWidgets()
+        }
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e.message ?: "Not reachable"
+    }
+
+    /** Whether the background sync has anything to do: an account, or a subscription. */
+    suspend fun wantsSync(): Boolean = account.connected || feeds.any().also { subscribed = it }
+
+    /**
+     * Signs out: the account's calendars leave the phone (the server keeps them); the phone's own
+     * and the subscriptions stay.
+     */
     suspend fun signOut() {
         account.address = ""
         account.user = ""
@@ -246,7 +309,7 @@ class Graph(
         account.home = null
         account.lastError = ""
         account.lastSync = 0
-        for (c in store.calendars()) if (!c.local) store.removeCalendar(c.id)
+        for (c in store.calendars()) if (c.account == com.xern.xrncal.data.CalendarEntity.CALDAV) store.removeCalendar(c.id)
         _status.value = SyncStatus()
         reminders.rearm()
         refreshWidgets()
@@ -261,6 +324,9 @@ class Graph(
     fun start() {
         scope.launch {
             events.localCalendar()
+            subscribed = feeds.any()
+            // onResume's sync came before this knew of the subscriptions: without an account, it did nothing.
+            if (subscribed && !account.connected) syncSoon(0)
             reminders.rearm()
             channels()
         }

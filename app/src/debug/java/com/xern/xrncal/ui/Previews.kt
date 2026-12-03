@@ -359,7 +359,7 @@ fun YearPreview() = Themed(dark = true) {
 @Composable
 fun FilterPreview() = Themed(dark = true) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.padding(start = 150.dp, top = 60.dp).background(LocalInk.current.sheet)) { FilterList(CALENDARS, "caldav.example.com") { _, _ -> } }
+        Box(Modifier.padding(start = 150.dp, top = 60.dp).background(LocalInk.current.sheet)) { FilterList(CALENDARS + CalendarInfo("feed:1", "Made-up FC", 0xFF9B6DD8.toInt(), true, true, EventRepository.FEED_GROUP), "caldav.example.com") { _, _ -> } }
     }
 }
 
@@ -425,6 +425,21 @@ fun AccountsPreview() = Themed(dark = true) {
     AccountsScreen(
         AccountView("https://caldav.example.com/", "alex", true, SyncStatus(lastSync = NOW.toEpochMilli()), 4),
         listOf(Problem("p1", "Dentist", "Home", "conflict")), look(), false, null, {}, { _, _, _ -> }, {}, {}, {}, {},
+    )
+}
+
+@Preview(name = "Accounts, subscriptions", widthDp = 400, heightDp = 1100)
+@Composable
+fun SubscriptionsPreview() = Themed(dark = true) {
+    val at = NOW.minusSeconds(2 * 3600).toEpochMilli()
+    AccountsScreen(
+        AccountView("https://caldav.example.com/", "alex", true, SyncStatus(lastSync = NOW.toEpochMilli()), 4),
+        emptyList(), look(), false, null, {}, { _, _, _ -> }, {}, {}, {}, {},
+        feeds = listOf(
+            com.xern.xrncal.data.Subscription("feed:1", "Made-up FC", 0xFF9B6DD8.toInt(), "fixtures.example.com", at, null),
+            com.xern.xrncal.data.Subscription("feed:2", "Term dates", 0xFF009688.toInt(), "school.example.edu", at, "Answered 404"),
+        ),
+        feedError = "Not a calendar",
     )
 }
 

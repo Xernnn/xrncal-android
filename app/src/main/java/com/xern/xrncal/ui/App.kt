@@ -201,7 +201,7 @@ fun App(graph: Graph) {
                     stack += Screen.Search
                     scope.launch { drawer.close() }
                 },
-                onSync = { scope.launch { graph.syncNow() } },
+                onSync = { scope.launch { graph.syncNow(everyFeed = true) } },
                 onAccounts = {
                     stack += Screen.Accounts
                     scope.launch { drawer.close() }
@@ -456,7 +456,7 @@ fun App(graph: Graph) {
                 val before = graph.settings.value
                 graph.settings.update(change)
                 val after = graph.settings.value
-                if (after.syncMinutes != before.syncMinutes && graph.account.connected) SyncWork.keep(context, after.syncMinutes)
+                if (after.syncMinutes != before.syncMinutes) scope.launch { if (graph.wantsSync()) SyncWork.keep(context, after.syncMinutes) }
                 scope.launch { graph.reminders.rearm() }
                 graph.refreshWidgets()
             },
@@ -469,6 +469,12 @@ fun App(graph: Graph) {
             // Sign out asks first, with the changes it would throw away (null: not asking).
             var signingOut by remember { mutableStateOf<Int?>(null) }
             val problems by produceState(emptyList<Problem>(), revision) { value = graph.events.problems() }
+            val feeds by produceState(emptyList<com.xern.xrncal.data.Subscription>(), revision) { value = graph.feeds.list() }
+            var subscribing by remember { mutableStateOf(false) }
+            var feedError by remember { mutableStateOf<String?>(null) }
+            var refreshing by remember { mutableStateOf<String?>(null) }
+            // Remove asks first (null: not asking).
+            var removing by remember { mutableStateOf<com.xern.xrncal.data.Subscription?>(null) }
             val account = AccountView(graph.account.address, graph.account.user, graph.account.connected, status, calendars.count { it.group == EventRepository.SERVER_GROUP })
             AccountsScreen(
                 account, problems, look, connecting, error,
@@ -482,17 +488,49 @@ fun App(graph: Graph) {
                         if (error == null) SyncWork.keep(context, settings.syncMinutes)
                     }
                 },
-                onSync = { scope.launch { graph.syncNow() } },
+                onSync = { scope.launch { graph.syncNow(everyFeed = true) } },
                 onSignOut = { scope.launch { signingOut = graph.events.unsent() } },
                 onKeepMine = { id -> scope.launch { graph.events.keepMine(id) } },
                 onKeepTheirs = { id -> scope.launch { val _ = runCatching { graph.engine.keepTheirs(id) } } },
+                feeds = feeds,
+                subscribing = subscribing,
+                feedError = feedError,
+                refreshing = refreshing,
+                onSubscribe = { link, name ->
+                    subscribing = true
+                    feedError = null
+                    scope.launch {
+                        feedError = graph.subscribe(link, name)
+                        subscribing = false
+                        if (feedError == null) SyncWork.keep(context, settings.syncMinutes)
+                    }
+                },
+                onRefreshFeed = { id ->
+                    refreshing = id
+                    scope.launch {
+                        // A failure is kept on the subscription's row.
+                        val _ = graph.refreshFeed(id)
+                        refreshing = null
+                    }
+                },
+                onRemoveFeed = { id -> removing = feeds.firstOrNull { it.id == id } },
             )
+            removing?.let { f ->
+                RemoveFeedDialog(f.name, onRemove = {
+                    removing = null
+                    scope.launch {
+                        graph.unsubscribe(f.id)
+                        if (!graph.wantsSync()) SyncWork.stop(context)
+                    }
+                }, onDismiss = { removing = null })
+            }
             signingOut?.let { unsent ->
                 SignOutDialog(unsent, onSignOut = {
                     signingOut = null
                     scope.launch {
                         graph.signOut()
-                        SyncWork.stop(context)
+                        // The subscriptions still sync without the account.
+                        if (!graph.wantsSync()) SyncWork.stop(context)
                     }
                 }, onDismiss = { signingOut = null })
             }
