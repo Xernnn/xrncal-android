@@ -135,7 +135,7 @@ object BatteryExemption {
 class AutostartActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        runCatching { OemAutostart.open(this) }
+        val _ = runCatching { OemAutostart.open(this) }
         finish()
     }
 }

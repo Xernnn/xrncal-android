@@ -416,7 +416,7 @@ fun App(graph: Graph) {
                 onKeepTheirs = {
                     occ?.let { o ->
                         scope.launch {
-                            runCatching { graph.engine.keepTheirs(o.resourceId) }
+                            val _ = runCatching { graph.engine.keepTheirs(o.resourceId) }
                             graph.syncSoon(0)
                             close()
                         }
@@ -470,7 +470,7 @@ fun App(graph: Graph) {
                 onSync = { scope.launch { graph.syncNow() } },
                 onSignOut = { scope.launch { signingOut = graph.events.unsent() } },
                 onKeepMine = { id -> scope.launch { graph.events.keepMine(id) } },
-                onKeepTheirs = { id -> scope.launch { runCatching { graph.engine.keepTheirs(id) } } },
+                onKeepTheirs = { id -> scope.launch { val _ = runCatching { graph.engine.keepTheirs(id) } } },
             )
             signingOut?.let { unsent ->
                 SignOutDialog(unsent, onSignOut = {

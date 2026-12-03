@@ -294,7 +294,7 @@ class OkCalDav(address: String, private val user: String, private val password: 
         if (body.contains("<!DOCTYPE", ignoreCase = true)) return null
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
-            runCatching { isExpandEntityReferences = false }
+            val _ = runCatching { isExpandEntityReferences = false }
         }
         val doc = runCatching { factory.newDocumentBuilder().parse(InputSource(body.reader())) }.getOrNull() ?: return null
         if (doc.documentElement?.localName != "multistatus") return null
