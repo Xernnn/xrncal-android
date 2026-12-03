@@ -87,8 +87,9 @@ object Alarms {
 /**
  * The dates of a resource's events between two days, in the phone's zone. A series' dates come from
  * its rule and RDATEs, less its EXDATEs; a date with an override (RECURRENCE-ID) shows as the override
- * says, where the override says, and one cancelled there not at all. Overrides whose series isn't in
- * the resource (an invitation to one date) show on their own.
+ * says, where the override says, and one cancelled there not at all. An override of a date the series
+ * doesn't have (past its UNTIL or COUNT, or one its rule no longer makes) isn't shown, as on the
+ * laptop. Overrides whose series isn't in the resource (an invitation to one date) show on their own.
  */
 object Occurrences {
     /** No date of a series is looked for further back than this before the range, however long it lasts. */
@@ -116,7 +117,12 @@ object Occurrences {
                 val key = ridKey(rid, master ?: o, res.zones)
                 overridden += key
                 if (o.cancelled || key in excluded) continue
-                single(o, resourceId, calendarId, zone, rangeStart, rangeEnd, from, to, rid, recurring = master != null, exception = true)?.let { out += it }
+                val occ = single(o, resourceId, calendarId, zone, rangeStart, rangeEnd, from, to, rid, recurring = master != null, exception = true) ?: continue
+                // A change of a date the series no longer has (left past its end by "delete this
+                // and following" elsewhere, or by a rule changed without it) belongs to no date of
+                // it, and the laptop doesn't show one either.
+                if (master != null && master.isSeries && !master.cancelled && !hasDate(master, rid, res.zones)) continue
+                out += occ
             }
             if (master == null || master.cancelled) continue
             if (!master.isSeries) {
@@ -171,6 +177,30 @@ object Occurrences {
             }
         }
         return dates.distinctBy { it.value() }
+    }
+
+    /**
+     * Whether series [m] still has the date [rid] names: its first, an RDATE, or one its rule makes
+     * (before its UNTIL, within its COUNT). A rule this won't expand can't say, so it has them all.
+     */
+    private fun hasDate(m: EventView, rid: ICalTime, zones: Zones): Boolean {
+        m.rrule?.let { rule ->
+            try {
+                Recurrence.parse(rule)
+            } catch (e: Recurrence.Unexpandable) {
+                return true
+            }
+        }
+        // A bare date names a day, and a timed series has that date if one of its times falls on it.
+        val byDay = m.allDay || rid.isDate
+        val wanted = if (byDay) "D" + rid.date else ridKey(rid, m, zones)
+        val (at, until) = if (byDay) {
+            val start = Zones.instantOf(rid.date.atStartOfDay(), m.rules)
+            start to Zones.instantOf(rid.date.plusDays(1).atStartOfDay(), m.rules).minusSeconds(1)
+        } else {
+            rid.instant(zones).let { it to it }
+        }
+        return seriesDates(m, at, until, rid.date, rid.date, null).any { d -> (if (byDay) "D" + localDate(d, m) else ridKey(d, m, zones)) == wanted }
     }
 
     private fun localDate(rid: ICalTime, m: EventView): LocalDate =

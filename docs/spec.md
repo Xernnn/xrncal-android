@@ -94,8 +94,10 @@ dates; today red), and below it one continuous list of the days that have events
 ("24 FRIDAY", today's in red, with the lunar date), a month header ("OCTOBER") when the month
 changes, and each event as a full-width card filled with its calendar's colour: title, then
 "16:00 – 17:00" and the location. A day's events are one block with thin dividers. Empty days are
-left out. The list scrolls on into the following months; tapping a date in the pinned month jumps
-the list to it.
+left out. The list keeps going either way, as One Calendar's agenda does: it reads six months
+from the date it opens at and the six before, then six more at whichever end comes within ten
+rows of the screen; an end whose last six months had no events stops there (until 1.2.2 the list
+ended six months on). Tapping a date in the pinned month jumps the list to it, and Today to today.
 
 **Week view.** One Calendar's phone app has week styles not shown in any public screenshot; its
 Windows app and reviews show a seven-day time grid with the all-day row on top and the hours on
@@ -182,7 +184,10 @@ parameters, TEXT escapes), keeping every component and property it reads. On top
 - Events are written in their own zone with a VTIMEZONE worked out from the zone database (the
   laptop app's rule: today's yearly rule as an RRULE, earlier changes listed).
 - RRULE, RDATE, EXDATE; overrides by RECURRENCE-ID (moved or cancelled dates); an override whose
-  series isn't in the resource shows on its own.
+  series isn't in the resource shows on its own. An override of a date its series doesn't have
+  (past its UNTIL or COUNT, as "delete this and following" elsewhere could leave one, or a date
+  its rule no longer makes) isn't shown, as on the laptop; one of a rule this app won't expand
+  still is.
 - VALARM: alarms counted back from the start are reminders. An event with none never rings
   (phase 2; phase 1 applied the defaults). The "none" marker other calendars write (an
   `ACTION:NONE` alarm at a fixed time in 1976) is read as none and no longer written. Alarms this
@@ -218,7 +223,11 @@ it, under one mutex.
    edits included, and the sync still said it went through).
 3. **Push** each calendar's changes first: a new resource is PUT to `<calendar>/<name>.ics` with
    `If-None-Match: *`, a changed one with `If-Match: <etag>`, a deleted one is DELETEd with
-   `If-Match`. A 412 marks the resource as a conflict: it is not sent again until the owner
+   `If-Match`. A 412 on a PUT first reads the server's copy: when it reads the same as what is
+   sent (every event's title, place, notes, times and zone, rule, RDATEs and EXDATEs, colour,
+   link, reminders and guests, each changed date's too; not the text, which Radicale writes back
+   in its own order with the push's new DTSTAMP), the earlier PUT went through and only its
+   answer was lost, so it is marked sent. Any other 412 marks the resource as a conflict: it is not sent again until the owner
    picks "Keep mine" (sent again without the condition) or "Keep theirs" (the server's copy
    taken); the event shows a mark and Settings lists every conflict. A refusal (400, 403, 415…)
    is kept the same way with the server's answer. A move to another calendar is a PUT there and
@@ -226,8 +235,11 @@ it, under one mutex.
 4. **Pull** a calendar only when its ctag changed or this sync sent something: a
    `sync-collection` REPORT with the stored sync-token gives the changed and removed hrefs
    (an empty token the first time); a server without it, or one that refuses the token, is
-   compared by listing every resource's ETag instead. Changed resources are fetched with
-   `calendar-multiget` (100 at a time). A resource changed here and not yet sent is never
+   compared by listing every resource's ETag instead, and so is a calendar whose answer the
+   server cut short (RFC 6578 3.6: a 507 for the collection itself), keeping the token of the
+   part listed. Changed resources are fetched with `calendar-multiget` (100 at a time), each
+   batch stored in one step, so the open views read again once per batch rather than once per
+   event (8,000 times over a first sync). A resource changed here and not yet sent is never
    overwritten by a pull, and one deleted on the server while changed here becomes a conflict.
    A listing that isn't a multistatus removes nothing. (The laptop app found that asking Radicale
    for the sync-token on every PROPFIND costs seconds on a large calendar, so the token is read
@@ -236,7 +248,7 @@ it, under one mutex.
    `: ' " * ? , / \ < > | # %`, a control character, a leading dot or more than 180 bytes (which
    Radicale refuses) is named after its SHA-256 instead, as on the laptop.
 6. **Read-only** calendars can't be chosen in the editor, and their events have no edit or delete.
-7. **When**: on opening the app, two seconds after a change, every 30 minutes in the background
+7. **When**: on opening the app (once: onResume asks, the start itself doesn't), two seconds after a change, every 30 minutes in the background
    (WorkManager, with a network), and once after a reboot. Android refusing the app the network
    in the background is waited out, not shown as the server being down.
 8. **The login** (address, user name, password) lives in Settings; the password is sealed with
@@ -311,12 +323,16 @@ dates, suggestions, event colours). Its name, logo and artwork stay out.
 
 A new install starts as the owner has both set up: dark theme, the "Cyber City" wallpaper with
 overlay darkness 0.15 and blur 2; 24-hour clock; week from Monday; week numbers and lunar dates
-on; second time zone Asia/Ho_Chi_Minh (also first in the editor's zone list); time picker in
-15-minute steps; opens on Week; day starts at 08:00; hour size Medium; month day pop-up on; new
+on; no second time zone (Asia/Ho_Chi_Minh is first in the editor's zone list); time picker in
+15-minute steps; opens on Week; day starts at 07:00, as on the laptop; hour size Medium; month day pop-up on; new
 events an hour long; reminders 15 minutes (timed) and 12 hours (all-day). An update from 0.1.0
 keeps every choice the owner made, except that the two reminder defaults still at 0.1.0's own
 values (10 minutes, none) move to One Calendar's (15 minutes, 12 hours): 0.1.0 saved every
-setting whenever one changed, so the stored values can't say whether they were chosen.
+setting whenever one changed, so the stored values can't say whether they were chosen. The
+theme stays dark on the phone (the laptop follows the system: each device keeps its own). Until
+settings version 5 the day started at 08:00 with Ho Chi Minh as the second zone; a phone that had
+the app before keeps those unless they were changed, saved or not (`DefaultsMigrationTest`), and
+only a new install starts with the laptop's.
 
 ### 1. Wallpaper and translucent chrome
 
@@ -381,7 +397,8 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
 
 ### 4. Week and day views like One Calendar's and the laptop's
 
-- **The day starts at 08:00**: the grid opens scrolled to the "Start time of day" (Options,
+- **The day starts at 07:00** (the laptop's; 08:00 on a phone that had the app before settings
+  version 5): the grid opens scrolled to the "Start time of day" (Options,
   Views), placed again while the layout settles until the owner scrolls. Below midnight the grid
   keeps a blank as tall as needed for the day's start to reach the top, as One Calendar does: in
   0.2.0 and 0.2.1 the day's start to midnight was shorter than the screen, the grid could not
@@ -502,8 +519,8 @@ One Calendar's Options list, each a page:
 - **Widget options**: item 12.
 - **Emoji options**: on or off, and the favourites (the most used, as the laptop counts them;
   cleared here).
-- **About** (xrncal's own, after One Calendar's list): the version and the app id ("Other apps",
-  item 5).
+- **About** (xrncal's own, after One Calendar's list): the xrn tile, then the version and the app
+  id ("Other apps", item 5).
 
 **Accounts** (the drawer, as One Calendar's Accounts): the CalDAV account (address, user,
 password, Connect, Sync now, Sign out, which asks first and counts the changes not yet sent that
@@ -671,8 +688,9 @@ not to another calendar app.
    a place, send `ACTION_VIEW` of `geo:0,0?q=<place>` (the place on one line, percent-encoded as
    UTF-8) to the system: the owner's default maps app, or Android's chooser. No app is named and
    there is no setting; with no maps app, "No maps app".
-5. **About**, the last Options entry: the version as "0.3.1 (6)" (BuildConfig's name and code) and
-   the app id, figures only, so the owner can tell which build the phone has.
+5. **About**, the last Options entry: the xrn tile in place of the app's name, then the version as
+   "0.3.1 (6)" (BuildConfig's name and code) and the app id, figures only, so the owner can tell
+   which build the phone has.
 
 Tests: the extras (a map in) to a draft (`InsertRequestTest`); an .ics with one event to a draft,
 with several to an import plan, skipping a UID already there (`IcsFilesTest`); the time link to

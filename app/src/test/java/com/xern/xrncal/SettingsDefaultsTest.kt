@@ -32,14 +32,23 @@ class SettingsDefaultsTest {
         assertTrue(s.weekNumbers && s.lunar && s.monthPopup)
         // One Calendar's month chips are titles only; the laptop's times fit its wider cells.
         assertFalse(s.monthTimes)
-        assertEquals("Asia/Ho_Chi_Minh", s.secondZone)
         assertEquals(listOf("Asia/Ho_Chi_Minh"), s.preferredZones)
         assertEquals(15, s.timeStep)
         assertEquals(View.WEEK, s.defaultView)
-        assertEquals(8, s.dayStart)
         assertEquals(HourSize.MEDIUM, s.hourSize)
         assertEquals(60, s.eventMinutes)
         assertEquals(15 to 720, s.timedReminder to s.allDayReminder)
+    }
+
+    @Test
+    fun theDayStartsAt0700WithNoSecondZoneAsOnTheLaptop() {
+        assertEquals(7, s.dayStart)
+        assertNull(s.secondZone)
+        // Each device keeps its own theme: dark here, the phone's own on the laptop.
+        assertEquals(ThemeMode.DARK, s.theme)
+        // A new install, with nothing saved yet, reads the same.
+        val read = com.xern.xrncal.data.PrefsSettings(MapPrefs(emptyMap())).value
+        assertEquals(7 to null, read.dayStart to read.secondZone)
     }
 
     @Test

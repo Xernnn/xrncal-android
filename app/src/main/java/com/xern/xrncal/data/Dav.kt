@@ -36,8 +36,12 @@ data class DavCalendar(val href: String, val name: String, val color: Int?, val 
 
 data class DavItem(val href: String, val etag: String?, val ics: String? = null)
 
-/** What changed in a collection since a sync-token: changed hrefs (with their ETags), removed ones, the new token. */
-data class DavDelta(val token: String?, val changed: List<DavItem>, val removed: List<String>)
+/**
+ * What changed in a collection since a sync-token: changed hrefs (with their ETags), removed ones,
+ * the new token. [truncated]: the server cut the answer short (RFC 6578 3.6), so the lists are only
+ * part of what changed.
+ */
+data class DavDelta(val token: String?, val changed: List<DavItem>, val removed: List<String>, val truncated: Boolean = false)
 
 /** What the sync engine needs of a CalDAV server; [OkCalDav] over HTTP. */
 interface CalDav {
@@ -193,11 +197,16 @@ class OkCalDav(address: String, private val user: String, private val password: 
         val doc = parse(r.body) ?: throw DavFailure(r.status, "not a multistatus")
         val changed = mutableListOf<DavItem>()
         val removed = mutableListOf<String>()
+        var truncated = false
         for (resp in doc.byName("response")) {
             val href = resp.byName("href").firstOrNull()?.textContent?.trim() ?: continue
             val absolute = URI(r.url).resolve(href).toString()
-            if (absolute.trimEnd('/') == calendar.trimEnd('/')) continue
             val top = resp.childElements().firstOrNull { it.localName == "status" }?.textContent.orEmpty()
+            if (absolute.trimEnd('/') == calendar.trimEnd('/')) {
+                // The collection itself with 507 Insufficient Storage: the server listed only part.
+                if (top.contains(" 507")) truncated = true
+                continue
+            }
             if (top.contains(" 404")) {
                 removed += absolute
                 continue
@@ -207,7 +216,7 @@ class OkCalDav(address: String, private val user: String, private val password: 
             if (etag != null || !absolute.endsWith("/")) changed += DavItem(absolute, etag)
         }
         val newToken = doc.documentElement.childElements().firstOrNull { it.localName == "sync-token" }?.textContent?.trim()
-        return DavDelta(newToken, changed, removed)
+        return DavDelta(newToken, changed, removed, truncated)
     }
 
     override fun etags(calendar: String): List<DavItem> {

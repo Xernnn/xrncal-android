@@ -35,4 +35,44 @@ class ResourcesTest {
         assertTrue(day.rangeStart <= Instant.parse("2026-11-25T10:00:00Z").toEpochMilli())
         assertTrue(day.rangeEnd >= Instant.parse("2026-11-27T14:00:00Z").toEpochMilli())
     }
+
+    // ---- two copies of a resource read the same (a lost answer to a PUT) ----
+
+    private val sent = ics(
+        vevent("UID:choir-1", "DTSTAMP:20261203T010000Z", "CREATED:20261201T010000Z", "LAST-MODIFIED:20261203T010000Z", "SUMMARY:Choir, hall B",
+            "DTSTART;TZID=Asia/Ho_Chi_Minh:20261123T180000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261123T190000", "RRULE:FREQ=WEEKLY;COUNT=4",
+            "EXDATE;TZID=Asia/Ho_Chi_Minh:20261207T180000", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Choir", "TRIGGER:-PT15M", "END:VALARM"),
+        vevent("UID:choir-1", "DTSTAMP:20261203T010000Z", "RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20261130T180000", "SUMMARY:Choir (moved)",
+            "DTSTART;TZID=Asia/Ho_Chi_Minh:20261130T190000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261130T200000"),
+    )
+
+    /** The same resource as a server writes it back: its own property order, folded, the changed date first, new stamps. */
+    private val storedBack = ics(
+        vevent("UID:choir-1", "RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20261130T180000", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261130T190000",
+            "DTEND;TZID=Asia/Ho_Chi_Minh:20261130T200000", "DTSTAMP:20261203T020000Z", "SUMMARY:Choir (moved)"),
+        vevent("UID:choir-1", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261123T180000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261123T190000",
+            "CREATED:20261201T010000Z", "DTSTAMP:20261203T020000Z", "EXDATE;TZID=Asia/Ho_Chi_Minh:20261207T180000", "LAST-MODIFIED:20261203T020000Z",
+            "RRULE:FREQ=WEEKLY;COUNT=4", "SUMMARY:Choir\\, hall B", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Choir", "TRIGGER:-PT15M", "END:VALARM"),
+    )
+
+    @Test
+    fun aCopyWrittenBackInAnotherOrderWithNewStampsReadsTheSame() {
+        assertTrue(Readings.same(sent, storedBack))
+        assertTrue(Readings.same(sent, sent))
+    }
+
+    @Test
+    fun anyChangeTheAppShowsReadsDifferent() {
+        for ((what, other) in listOf(
+            "title" to storedBack.replace("SUMMARY:Choir (moved)", "SUMMARY:Choir (moved again)"),
+            "time" to storedBack.replace("DTSTART;TZID=Asia/Ho_Chi_Minh:20261123T180000", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261123T183000"),
+            "zone" to storedBack.replace("DTSTART;TZID=Asia/Ho_Chi_Minh:20261123T180000\r\nDTEND;TZID=Asia/Ho_Chi_Minh:20261123T190000", "DTSTART;TZID=Asia/Bangkok:20261123T180000\r\nDTEND;TZID=Asia/Bangkok:20261123T190000"),
+            "rule" to storedBack.replace("COUNT=4", "COUNT=5"),
+            "deleted date" to storedBack.replace("EXDATE;TZID=Asia/Ho_Chi_Minh:20261207T180000\r\n", ""),
+            "changed date" to storedBack.replace("DTSTART;TZID=Asia/Ho_Chi_Minh:20261130T190000", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261130T193000"),
+            "reminder" to storedBack.replace("TRIGGER:-PT15M", "TRIGGER:-PT30M"),
+            "a date cancelled" to storedBack.replace("SUMMARY:Choir (moved)", "SUMMARY:Choir (moved)\r\nSTATUS:CANCELLED"),
+            "not readable" to "not a calendar",
+        )) assertTrue(what, !Readings.same(sent, other))
+    }
 }
