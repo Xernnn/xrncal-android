@@ -104,7 +104,7 @@ class RadicaleTest {
 
     private fun run(vararg cmd: String): Int = try {
         ProcessBuilder(*cmd).redirectErrorStream(true).start().let { p ->
-            p.inputStream.readBytes()
+            val _ = p.inputStream.readBytes()
             p.waitFor()
         }
     } catch (e: Exception) {

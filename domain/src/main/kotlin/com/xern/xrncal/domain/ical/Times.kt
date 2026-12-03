@@ -179,7 +179,7 @@ class Zones(private val blocks: Map<String, Component> = emptyMap(), val floatin
                 val starts = mutableListOf(start)
                 obs.props("RDATE").forEach { p -> ICalTime.list(p).forEach { starts += it.local } }
                 obs.prop("RRULE")?.value?.let { rule ->
-                    runCatching {
+                    val _ = runCatching {
                         val wall = floatingUntil(rule) { utc -> utc.plusSeconds(from.totalSeconds.toLong()) }
                         val it = RecurrenceRule(wall).iterator(DateTime(start.year, start.monthValue - 1, start.dayOfMonth, start.hour, start.minute, start.second))
                         var n = 0
@@ -317,7 +317,7 @@ object VTimezones {
             }
         }
         if (stated != null) {
-            val made = stated.map { (rule, rrule) -> rule.createTransition(rulesFrom!!) to rrule!! }
+            val made = stated.map { (rule, rrule) -> rule.createTransition(rulesFrom) to rrule!! }
                 .sortedBy { (tr, _) -> if (tr.offsetAfter.totalSeconds < tr.offsetBefore.totalSeconds) 0 else 1 }
             for ((tr, rrule) in made) {
                 val kind = if (tr.offsetAfter.totalSeconds > tr.offsetBefore.totalSeconds) "DAYLIGHT" else "STANDARD"

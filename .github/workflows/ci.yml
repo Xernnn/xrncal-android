@@ -33,6 +33,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # compileSdk 37.2, which the runner's SDK may not carry yet.
+      - name: Android 17 platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+
       # The domain's tests (the laptop app's vectors), the app's (sync against Radicale, reminders,
       # the manifest), and a debug build.
       - name: Tests and debug build

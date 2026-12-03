@@ -64,7 +64,9 @@ that would remove them all, fails the sync instead, and a calendar holding unsen
 Sync runs on opening the app, after each change and every 30 minutes in the background (Options
 sets the interval). A calendar colour picked on the phone is written to the server as Apple's
 `calendar-color` (PROPPATCH), which the laptop reads too. The password is kept sealed with an
-Android Keystore key.
+Android Keystore key. The address is https, on the internet or through a VPN: from Android 17
+a server on the Wi-Fi's own addresses (192.168.x, 10.x) needs the local-network permission,
+which the app doesn't ask for.
 
 xrncal on the laptop and this app agree on what they write: events in their own time zone with a
 `VTIMEZONE`, reminders as `VALARM`s (as in One Calendar, an event without one never rings; the
