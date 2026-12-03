@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,8 +78,12 @@ fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float
             Text(label, style = type(16, color = ink.text), modifier = Modifier.weight(1f))
             Text(text, style = type(15, color = ink.muted))
         }
+        // What Slider(value, ...) did before Material3 1.5 deprecated it: a state kept per range,
+        // following the setting.
+        val state = remember(steps, range) { SliderState(value, steps, range) }
+        state.value = value
         Slider(
-            value = value, onValueChange = onChange, valueRange = range, steps = steps,
+            state = state, onValueChange = onChange,
             colors = SliderDefaults.colors(thumbColor = ink.accent, activeTrackColor = ink.accent),
             modifier = Modifier.semantics { contentDescription = label },
         )
