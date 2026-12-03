@@ -222,9 +222,15 @@ fun OptionPageScreen(
 fun aboutLines(versionName: String, versionCode: Int, appId: String): List<Pair<String, String>> =
     listOf("Version" to "$versionName ($versionCode)", "App id" to appId)
 
+/** Options, About: the xrn tile in place of the app's name, then the version and the app id. */
 @Composable
 private fun About() {
     val ink = LocalInk.current
+    Image(
+        androidx.compose.ui.res.painterResource(com.xern.xrncal.R.drawable.tile),
+        contentDescription = "xrncal",
+        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp).size(56.dp),
+    )
     for ((label, value) in aboutLines(com.xern.xrncal.BuildConfig.VERSION_NAME, com.xern.xrncal.BuildConfig.VERSION_CODE, com.xern.xrncal.BuildConfig.APPLICATION_ID)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Text(label, style = type(16, color = ink.text))

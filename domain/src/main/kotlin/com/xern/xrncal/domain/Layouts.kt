@@ -103,6 +103,62 @@ object Agenda {
 
     fun sortDay(list: List<Occurrence>, day: LocalDate): List<Occurrence> =
         list.sortedWith(compareBy<Occurrence>({ !(it.allDay || (it.multiDay && it.firstDay.isBefore(day))) }, { it.start }, { it.end }, { it.title }))
+
+    /** What a row of the list is: a month's name (where the month changes), a day's header, or the day's events. */
+    enum class Kind { MONTH, DAY, EVENTS }
+
+    data class Row(val kind: Kind, val date: LocalDate, val day: Day) {
+        val key: String get() = when (kind) {
+            Kind.MONTH -> "m" + java.time.YearMonth.from(date)
+            Kind.DAY -> "d$date"
+            Kind.EVENTS -> "e$date"
+        }
+    }
+
+    /** The list's rows, in order: each day's header and events, a month's name before its first day after the list's first month. */
+    fun rows(days: List<Day>): List<Row> {
+        val out = ArrayList<Row>(days.size * 2)
+        var lastMonth: java.time.YearMonth? = null
+        for (day in days) {
+            val ym = java.time.YearMonth.from(day.date)
+            if (lastMonth != null && ym != lastMonth) out += Row(Kind.MONTH, day.date, day)
+            lastMonth = ym
+            out += Row(Kind.DAY, day.date, day)
+            out += Row(Kind.EVENTS, day.date, day)
+        }
+        return out
+    }
+
+    /** The row the list opens at for [date]: the header of its first day with events from [date] on (the last row when none). */
+    fun indexOf(rows: List<Row>, date: LocalDate): Int =
+        rows.indexOfFirst { it.kind == Kind.DAY && !it.date.isBefore(date) }.takeIf { it >= 0 } ?: maxOf(0, rows.size - 1)
+}
+
+/**
+ * The days the List view has read, as One Calendar's agenda keeps going: [STEP] months from the
+ * date it was opened at ([start]), then [STEP] more at either end that comes within [NEAR] rows
+ * of the screen. An end stops once its last [STEP] months brought no day with events (an empty
+ * past before the calendars' first event), and never goes past [LIMIT] years from [start].
+ */
+data class AgendaWindow(val start: LocalDate, val from: LocalDate = start, val to: LocalDate = start.plusMonths(STEP)) {
+    /**
+     * The span after the screen shows rows [first] to [last] of [rows] (the list's own count),
+     * with [firstDay] and [lastDay] the first and last days with events read for this span.
+     */
+    fun next(first: Int, last: Int, rows: Int, firstDay: LocalDate?, lastDay: LocalDate?): AgendaWindow {
+        val earlier = first < NEAR && from.isAfter(start.minusYears(LIMIT)) &&
+            (from == start || firstDay?.isBefore(from.plusMonths(STEP)) == true)
+        val later = last >= rows - 1 - NEAR && to.isBefore(start.plusYears(LIMIT)) &&
+            (to == start.plusMonths(STEP) || lastDay?.isAfter(to.minusMonths(STEP)) == true)
+        if (!earlier && !later) return this
+        return copy(from = if (earlier) from.minusMonths(STEP) else from, to = if (later) to.plusMonths(STEP) else to)
+    }
+
+    companion object {
+        const val STEP = 6L
+        const val NEAR = 10
+        const val LIMIT = 100L
+    }
 }
 
 /** The time grid of the day and week views: where each timed event sits and how wide. */

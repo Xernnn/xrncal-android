@@ -43,10 +43,17 @@ class EventRepository(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, ParsedResource>>) = size > 4000
     }
 
-    private fun parse(r: ResourceEntity, z: ZoneId): ParsedResource? = synchronized(parsed) {
+    /** [r] parsed: from the cache when it holds this version, else read (and kept, if [keep]). */
+    private fun parse(r: ResourceEntity, z: ZoneId, keep: Boolean = true): ParsedResource? {
         val key = "${r.version}|${r.etag}|${r.ics.length}|${r.ics.hashCode()}|${z.id}"
-        parsed[r.id]?.takeIf { it.first == key }?.second ?: ParsedResource.parseOrNull(r.ics, z)?.also { parsed[r.id] = key to it }
+        synchronized(parsed) { parsed[r.id]?.takeIf { it.first == key }?.let { return it.second } }
+        val res = ParsedResource.parseOrNull(r.ics, z) ?: return null
+        if (keep) synchronized(parsed) { parsed[r.id] = key to res }
+        return res
     }
+
+    /** [history]'s last answer, and what it was read at: the store's revision, the zone and the day. */
+    @Volatile private var kept: Pair<List<Any>, History>? = null
 
     suspend fun calendars(): List<CalendarInfo> {
         val s = settings()
@@ -277,17 +284,21 @@ class EventRepository(
     /**
      * Every event of the last two years (the laptop's look-back for places; titles look back one),
      * as the suggestion rankings take them: an all-day event's days as floating dates, as the
-     * laptop stores them.
+     * laptop stores them. Read when the editor opens: only the rows of those two years come out of
+     * the store, the ones not parsed yet are parsed without going into the views' cache (5,000 of
+     * them pushed the views' events out), and the answer is kept until the store, the zone or the
+     * day changes.
      */
     suspend fun history(): History = withContext(work) {
         val z = zone()
         val now = clock()
+        val at = listOf(store.revision.value, z.id, now.atZone(z).toLocalDate())
+        kept?.takeIf { it.first == at }?.let { return@withContext it.second }
         val since = now.minus(java.time.Duration.ofDays(com.xern.xrncal.domain.LocationSuggestions.LOOKBACK_DAYS)).toEpochMilli()
         val titles = ArrayList<com.xern.xrncal.domain.TitleSample>()
         val places = ArrayList<com.xern.xrncal.domain.LocationSample>()
-        for (r in store.live(store.calendars().map { it.id })) {
-            if (r.rangeEnd < since) continue
-            val res = parse(r, z) ?: continue
+        for (r in store.live(store.calendars().map { it.id }, since)) {
+            val res = parse(r, z, keep = false) ?: continue
             for (e in res.masters) {
                 val s = e.startInstant ?: continue
                 val first = e.start!!.date
@@ -297,7 +308,7 @@ class EventRepository(
                 if (e.location.isNotBlank()) places += com.xern.xrncal.domain.LocationSample(e.location, s, e.rrule)
             }
         }
-        History(titles, places)
+        History(titles, places).also { kept = at to it }
     }
 
     /**

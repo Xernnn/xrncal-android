@@ -200,8 +200,10 @@ class SyncEngine(
                 status == 412 -> {
                     val theirs = dav.get(href)
                     // A PUT whose answer was lost the first time (a dropped connection, a sync
-                    // stopped): the server holds just what is sent, so it went through.
-                    if (theirs?.ics?.let(::sameText) == sameText(r.ics)) {
+                    // stopped): the server holds what is sent, so it went through. Compared by
+                    // what the app reads of it, not as text: Radicale writes a resource back in
+                    // its own property order, so the text never matched there.
+                    if (theirs?.ics?.let { sameText(it) == sameText(r.ics) || com.xern.xrncal.domain.Readings.same(it, r.ics) } == true) {
                         store.pushed(r, href, theirs.etag)
                         sent++
                     } else {
@@ -240,7 +242,10 @@ class SyncEngine(
         }
         val changed: List<DavItem>
         val removed: List<String>
-        if (delta != null) {
+        // An answer cut short (RFC 6578 3.6) lists only part of the changes: the calendar is
+        // compared whole by its ETags instead, as for a server without sync-collection. Its token
+        // (the part listed) is still kept: the listing is newer, so the next delta misses nothing.
+        if (delta != null && !delta.truncated) {
             changed = delta.changed.filter(::isNew)
             removed = if (full) {
                 val listed = delta.changed.mapNotNull { ResourceEntity.keyOf(it.href) }.toSet()
@@ -255,15 +260,14 @@ class SyncEngine(
             removed = stored.values.filter { it.hrefKey !in listed }.mapNotNull { it.href }
         }
         var taken = 0
-        if (changed.isNotEmpty()) {
-            for (item in dav.multiget(cal.id, changed.map { it.href })) {
-                val ics = item.ics ?: continue
-                // A resource with no event in it (a task in a mixed collection) isn't this app's to show.
-                if (!ics.contains("BEGIN:VEVENT", ignoreCase = true)) continue
-                if (store.applyServer(cal.id, item.href, item.etag, ics)) taken++
-            }
+        // A multiget's worth at a time, each batch kept in one step, so the open views read the
+        // store again once per batch: once per event, a first sync made them read 8,000 times.
+        for (batch in changed.chunked(OkCalDav.MULTIGET_BATCH)) {
+            // A resource with no event in it (a task in a mixed collection) isn't this app's to show.
+            val events = dav.multiget(cal.id, batch.map { it.href }).filter { it.ics?.contains("BEGIN:VEVENT", ignoreCase = true) == true }
+            taken += store.applyServer(cal.id, events)
         }
-        for (href in removed) store.removeGone(cal.id, href)
+        store.removeGone(cal.id, removed)
         val token = when {
             delta != null -> delta.token
             else -> CalendarEntity.NO_SYNC_COLLECTION

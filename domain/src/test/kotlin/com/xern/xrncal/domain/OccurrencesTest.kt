@@ -284,4 +284,87 @@ class OccurrencesTest {
         assertNull(Occurrences.next(res, "r", "c", java.time.Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC))
         assertNull(Occurrences.last(res, "r", "c", java.time.Instant.parse("2026-11-01T00:00:00Z"), ZoneOffset.UTC))
     }
+
+    // ---- changed dates the series no longer has (the laptop's moved-occurrence-range.test.ts) ----
+
+    private fun moved(rid: String, start: String, end: String, title: String = "Moved") =
+        vevent("UID:uid-1", "RECURRENCE-ID:$rid", "SUMMARY:$title", "DTSTART:$start", "DTEND:$end")
+
+    @Test
+    fun aChangedDatePastTheSeriesUntilIsNotShown() {
+        // "Delete this and following" from 17 August on, by an app that left the 24th's change in.
+        val text = ics(
+            vevent(*standup, "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260816T235959Z"),
+            moved("20260824T090000Z", "20260825T090000Z", "20260825T093000Z", "Left past the end"),
+        )
+        val occ = expand(text, "2026-08-01", "2026-08-31")
+        assertEquals(listOf("2026-08-03T09:00:00Z", "2026-08-10T09:00:00Z"), starts(occ))
+    }
+
+    @Test
+    fun aChangedDatePastTheSeriesCountIsNotShown() {
+        val text = ics(
+            vevent(*standup, "RRULE:FREQ=WEEKLY;COUNT=2"),
+            moved("20260817T090000Z", "20260817T140000Z", "20260817T143000Z"),
+        )
+        assertEquals(listOf("2026-08-03T09:00:00Z", "2026-08-10T09:00:00Z"), starts(expand(text, "2026-08-01", "2026-08-31")))
+    }
+
+    @Test
+    fun aChangedDateTheRuleNoLongerMakesIsNotShown() {
+        // The series moved from Mondays to Tuesdays elsewhere, its Monday change left behind.
+        val text = ics(
+            vevent("UID:uid-1", "SUMMARY:Team Standup", "DTSTART:20260804T090000Z", "DTEND:20260804T093000Z", "RRULE:FREQ=WEEKLY;BYDAY=TU"),
+            moved("20260810T090000Z", "20260810T140000Z", "20260810T143000Z"),
+        )
+        assertEquals(listOf("Team Standup", "Team Standup"), expand(text, "2026-08-01", "2026-08-12").map { it.title })
+    }
+
+    @Test
+    fun aChangedDateTheSeriesStillHasShowsWhereverItWasMoved() {
+        val text = ics(
+            vevent(*standup, "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260824T090000Z", "RDATE:20260805T090000Z"),
+            // The last date, moved past the end: the date it came from is the series' own.
+            moved("20260824T090000Z", "20260827T090000Z", "20260827T093000Z", "Last, on Thursday"),
+            // The first date (DTSTART), and an RDATE's date, each changed.
+            moved("20260803T090000Z", "20260803T100000Z", "20260803T103000Z", "First, later"),
+            moved("20260805T090000Z", "20260805T120000Z", "20260805T123000Z", "Extra, at noon"),
+        )
+        val occ = expand(text, "2026-08-01", "2026-08-31")
+        assertEquals(
+            listOf("First, later", "Extra, at noon", "Team Standup", "Team Standup", "Last, on Thursday"),
+            occ.map { it.title },
+        )
+    }
+
+    @Test
+    fun aChangedDateOfAnAllDaySeriesEndedByABareDateKeepsItsLastDay() {
+        val text = ics(
+            vevent("UID:uid-1", "SUMMARY:Gym", "DTSTART;VALUE=DATE:20260803", "DTEND;VALUE=DATE:20260804", "RRULE:FREQ=WEEKLY;UNTIL=20260817"),
+            vevent("UID:uid-1", "RECURRENCE-ID;VALUE=DATE:20260817", "SUMMARY:Gym (moved)", "DTSTART;VALUE=DATE:20260818", "DTEND;VALUE=DATE:20260819"),
+            vevent("UID:uid-1", "RECURRENCE-ID;VALUE=DATE:20260824", "SUMMARY:Gym (past the end)", "DTSTART;VALUE=DATE:20260825", "DTEND;VALUE=DATE:20260826"),
+        )
+        assertEquals(listOf("Gym", "Gym", "Gym (moved)"), expand(text, "2026-08-01", "2026-08-31").map { it.title })
+    }
+
+    @Test
+    fun aTimedSeriesEndedByABareDateKeepsTheChangeOfItsLastDay() {
+        val text = ics(
+            vevent("UID:uid-1", "SUMMARY:Class", "DTSTART;TZID=Asia/Ho_Chi_Minh:20260706T180000", "DTEND;TZID=Asia/Ho_Chi_Minh:20260706T190000", "RRULE:FREQ=DAILY;UNTIL=20260709"),
+            vevent("UID:uid-1", "RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20260709T180000", "SUMMARY:Class (late)", "DTSTART;TZID=Asia/Ho_Chi_Minh:20260709T200000", "DTEND;TZID=Asia/Ho_Chi_Minh:20260709T210000"),
+            vevent("UID:uid-1", "RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20260710T180000", "SUMMARY:Class (past the end)", "DTSTART;TZID=Asia/Ho_Chi_Minh:20260710T200000", "DTEND;TZID=Asia/Ho_Chi_Minh:20260710T210000"),
+        )
+        val titles = expand(text, "2026-07-01", "2026-07-31", ZoneId.of("Asia/Ho_Chi_Minh")).map { it.title }
+        assertEquals(listOf("Class", "Class", "Class", "Class (late)"), titles)
+    }
+
+    @Test
+    fun aChangedDateOfARuleThatIsNotExpandedStillShows() {
+        // An hourly rule shows its first date alone; its change can't be checked, so it stays.
+        val text = ics(
+            vevent(*standup, "RRULE:FREQ=HOURLY;COUNT=5"),
+            moved("20260803T100000Z", "20260803T120000Z", "20260803T123000Z"),
+        )
+        assertEquals(listOf("Team Standup", "Moved"), expand(text, "2026-08-01", "2026-08-31").map { it.title })
+    }
 }

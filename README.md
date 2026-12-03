@@ -23,7 +23,7 @@ Calendar's layouts it copies.
   see-through bars and grid.
 - The month fills each day with one-line chips and counts the rest ("24+2"); tapping a day opens
   One Calendar's day pop-up. Week and day open at the day's start, at the hour size chosen, with
-  a **second time zone** in the gutter. The year tints each day in its busiest calendar's colour.
+  an optional **second time zone** in the gutter. The list keeps going as you scroll, either way. The year tints each day in its busiest calendar's colour.
 - The **lunar date** (âm lịch) on each day of the month, in the headers, the year and the
   editor, worked out on the phone by the same method as the laptop app; mùng 1 and rằm carry the
   laptop's moon chips (○ 1/10, ● 15/10).

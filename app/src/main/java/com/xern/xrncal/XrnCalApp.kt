@@ -243,11 +243,15 @@ class Graph(
         refreshWidgets()
     }
 
+    /**
+     * The app opened: the phone's own calendar, and the alarm set from what is here. The sync on
+     * opening is the one onResume asks for (MainActivity), which comes straight after; this one
+     * syncing too made every cold start sync twice.
+     */
     fun start() {
         scope.launch {
             events.localCalendar()
             reminders.rearm()
-            syncNow()
         }
     }
 
@@ -256,8 +260,10 @@ class Graph(
         const val RING_WAIT_MS = 5_000L
 
         fun android(context: Context): Graph {
+            // Looked at before Room makes it: there, the app was used on this phone before.
+            val installedBefore = context.getDatabasePath("calendar.db").exists()
             val db = CalendarDatabase.open(context)
-            val settings = PrefsSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+            val settings = PrefsSettings(context.getSharedPreferences("settings", Context.MODE_PRIVATE), installedBefore)
             return Graph(
                 store = RoomCalendarStore(db),
                 settings = settings,
