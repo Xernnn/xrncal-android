@@ -19,7 +19,8 @@ Calendar's layouts it copies.
 
 - **Month**, **List**, **Week**, **Day** and **Year** views, swiped between periods, under One
   Calendar's top bar (the period and its subtitle, `+`, the calendar **filter**, Today) and
-  drawer; a **wallpaper** behind every view (the laptop's four, or one from the gallery) with
+  drawer; tapping the title, or holding Today, **jumps to any month** of a hundred years either
+  way; a **wallpaper** behind every view (the laptop's four, or one from the gallery) with
   see-through bars and grid.
 - The month fills each day with one-line chips and counts the rest ("24+2"); tapping a day opens
   One Calendar's day pop-up. Week and day open at the day's start, at the hour size chosen, with
@@ -33,13 +34,15 @@ Calendar's layouts it copies.
 - **Events** open straight into One Calendar's editor: emoji, title and place suggestions and
   dates typed into a new event's title (all as the laptop does), calendar and **event colour**,
   all-day, start and end in any time zone, One Calendar's compact repeat form, reminders,
-  description; Copy, Share as .ics, Delete with Undo. One date of a repeating event, that date and
+  description; Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
+  with Undo. One date of a repeating event, that date and
   the ones after it, or all.
 - **Colours**: One Calendar's palette; a calendar's colour is written to the server, so the
   laptop shows it too.
 - **Reminders** as notifications at their minute (exact alarms) with Open and Snooze, set again
-  after every sync and after a reboot. As in One Calendar, an event rings only for its own
-  reminders; the defaults fill in new events.
+  after every sync and after a reboot, each calendar on a **notification channel** of its own, so
+  Android's settings can make one ring through and keep another silent. As in One Calendar, an
+  event rings only for its own reminders; the defaults fill in new events.
 - **Widgets**: an agenda of the days ahead with their events as chips of their calendar's colour;
   a month and the date icon.
 - **Holiday calendars**: Vietnam's public and lunar holidays and a few international days,
@@ -59,7 +62,8 @@ never leaves it. The app finds the calendars from the server's address (`/.well-
 then the principal's calendar home), keeps each event's iCalendar text as the server sent it, and
 sends changes back with `If-Match`, so it never writes over an edit made elsewhere: that becomes a
 conflict to settle with "Keep mine" or "Keep theirs". It works offline and sends what changed when
-the server is back. Only a real calendar list removes a calendar: one the server refuses, or one
+the server is back; a dot beside the title says changes wait to be sent (or, in the warning
+colour, that the last sync failed). Only a real calendar list removes a calendar: one the server refuses, or one
 that would remove them all, fails the sync instead, and a calendar holding unsent changes stays.
 Sync runs on opening the app, after each change and every 30 minutes in the background (Options
 sets the interval). A calendar colour picked on the phone is written to the server as Apple's
@@ -67,6 +71,11 @@ sets the interval). A calendar colour picked on the phone is written to the serv
 Android Keystore key. The address is https, on the internet or through a VPN: from Android 17
 a server on the Wi-Fi's own addresses (192.168.x, 10.x) needs the local-network permission,
 which the app doesn't ask for.
+
+**Subscriptions**: a calendar published as a link (`webcal://` or an https `.ics`), added in
+Accounts, is a read-only calendar on the phone, fetched again every six hours with the sync and on
+Sync now, as on the laptop (each device subscribes itself; the server doesn't hold them). They
+sync without an account too.
 
 xrncal on the laptop and this app agree on what they write: events in their own time zone with a
 `VTIMEZONE`, reminders as `VALARM`s (as in One Calendar, an event without one never rings; the
