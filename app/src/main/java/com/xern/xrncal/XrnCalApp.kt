@@ -90,6 +90,8 @@ class Graph(
     client: (Account) -> CalDav = { OkCalDav(it.address, it.user, it.password) },
     /** The home-screen widgets drawn again (after a sync, a change, or new Options). */
     val refreshWidgets: () -> Unit = {},
+    /** The reminders' notification channels kept to the calendars (id to name): one each. */
+    private val keepChannels: (List<Pair<String, String>>) -> Unit = {},
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _status = MutableStateFlow(SyncStatus(lastSync = account.lastSync, error = account.lastError))
@@ -195,7 +197,14 @@ class Graph(
         _status.value = SyncStatus(false, account.lastSync, account.lastError)
         reminders.rearm()
         refreshWidgets()
+        channels()
         return end
+    }
+
+    /** A channel for each calendar's reminders, named after it, and none for one gone. */
+    private suspend fun channels() {
+        val list = store.calendars().map { it.id to it.name }
+        val _ = runCatching { keepChannels(list) }
     }
 
     /**
@@ -241,6 +250,7 @@ class Graph(
         _status.value = SyncStatus()
         reminders.rearm()
         refreshWidgets()
+        channels()
     }
 
     /**
@@ -252,6 +262,7 @@ class Graph(
         scope.launch {
             events.localCalendar()
             reminders.rearm()
+            channels()
         }
     }
 
@@ -274,6 +285,7 @@ class Graph(
                 rungLog = PrefsRungLog(context.getSharedPreferences("reminders", Context.MODE_PRIVATE)),
                 snoozes = com.xern.xrncal.work.PrefsSnoozeLog(context.getSharedPreferences("reminders", Context.MODE_PRIVATE)),
                 refreshWidgets = { com.xern.xrncal.work.Widgets.refresh(context) },
+                keepChannels = { com.xern.xrncal.work.ReminderNotes.keepChannels(context, it) },
             )
         }
     }
