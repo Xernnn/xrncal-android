@@ -27,7 +27,7 @@ android {
         // Android 12: exact alarms under the rules this app follows (USE_EXACT_ALARM from 13,
         // SCHEDULE_EXACT_ALARM on 12). The phone this is for runs 15.
         minSdk = 31
-        targetSdk = 35
+        targetSdk = 37
         versionCode = 15
         versionName = "1.2.3"
     }
