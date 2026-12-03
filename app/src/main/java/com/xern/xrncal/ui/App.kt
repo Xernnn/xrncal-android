@@ -107,6 +107,8 @@ fun App(graph: Graph) {
     val today = now.atZone(zone).toLocalDate()
     val firstDay = firstDayOf(settings.weekStart)
     val calendars by produceState(emptyList<CalendarInfo>(), revision, settings.holidays) { value = graph.events.calendars() }
+    // The mark by the title: read again with every change in the store (a push marks one sent) and every sync.
+    val pending by produceState(com.xern.xrncal.data.Pending.NONE, revision, status) { value = graph.events.pending(graph.account.connected, status.error) }
     val look = lookOf(context, settings, calendars, today)
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -220,6 +222,7 @@ fun App(graph: Graph) {
                 onToday = { todayAction() },
                 onToggle = { id, on -> scope.launch { graph.events.setShown(id, on, graph.settings) } },
                 onJump = { jumping = YearMonth.from(anchor) },
+                pending = pending,
             )
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
                 key(view, firstDay, anchorState.turn) {

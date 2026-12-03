@@ -26,6 +26,13 @@ data class CalendarInfo(val id: String, val name: String, val color: Int, val re
 data class Problem(val id: String, val title: String, val calendar: String, val problem: String)
 
 /**
+ * The top bar's mark beside the title: changes made here wait to be sent ([WAITING]), or the last
+ * sync failed or a change was refused or is in conflict ([FAILED]), so the owner knows the laptop
+ * doesn't have an edit yet. [NONE] when everything is on the server.
+ */
+enum class Pending { NONE, WAITING, FAILED }
+
+/**
  * The events the screens show and change. Reading parses the resources of the shown calendars that
  * can have dates in the range (kept parsed while they don't change) and expands them in the phone's
  * zone; every change goes to the store as the resource's new text, marked to be sent, and [changed]
@@ -316,6 +323,24 @@ class EventRepository(
      * deletes, conflicts): what signing out would throw away with those calendars.
      */
     suspend fun unsent(): Int = store.calendars().filter { !it.local }.sumOf { c -> store.dirty(c.id).size }
+
+    /**
+     * The mark for the server's calendars ([Pending]): [syncError] is the last sync's failure, ""
+     * when it went through. A calendar the server couldn't sync, a refused change or a conflict
+     * fail it; a change not yet sent waits. The phone's own calendar never goes to the server, and
+     * with no account nothing is to be sent.
+     */
+    suspend fun pending(connected: Boolean, syncError: String): Pending {
+        if (!connected) return Pending.NONE
+        val server = store.calendars().filter { it.account == CalendarEntity.CALDAV }
+        if (syncError.isNotEmpty() || server.any { it.lastError != null }) return Pending.FAILED
+        val unsent = server.flatMap { store.dirty(it.id) }
+        return when {
+            unsent.any { it.problem != null } -> Pending.FAILED
+            unsent.isNotEmpty() -> Pending.WAITING
+            else -> Pending.NONE
+        }
+    }
 
     suspend fun problems(): List<Problem> {
         val names = store.calendars().associate { it.id to it.name }
