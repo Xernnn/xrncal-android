@@ -107,6 +107,7 @@ fun App(graph: Graph) {
     val today = now.atZone(zone).toLocalDate()
     val firstDay = firstDayOf(settings.weekStart)
     val calendars by produceState(emptyList<CalendarInfo>(), revision, settings.holidays) { value = graph.events.calendars() }
+    val templates by graph.templates.flow.collectAsState()
     // The mark by the title: read again with every change in the store (a push marks one sent) and every sync.
     val pending by produceState(com.xern.xrncal.data.Pending.NONE, revision, status) { value = graph.events.pending(graph.account.connected, status.error) }
     val look = lookOf(context, settings, calendars, today)
@@ -443,6 +444,12 @@ fun App(graph: Graph) {
                     }
                 },
                 aids = aids,
+                templates = templates,
+                onSaveTemplate = {
+                    graph.templates.put(state.template())
+                    android.widget.Toast.makeText(context, "Template saved", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                onRemoveTemplate = { graph.templates.remove(it) },
             )
         }
         Screen.Search -> {
