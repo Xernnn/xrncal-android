@@ -38,8 +38,11 @@ class SubscriptionsTest {
     private val served = HashMap<String, String>()
     private val asked = AtomicInteger()
     private var down = false
+    /** What was asked of whom, in order: "feed" and "server" (its calendar listing). */
+    private val order = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val client = FeedClient { url ->
         asked.incrementAndGet()
+        order += "feed"
         if (down) throw FeedFailure(0, "Not reachable")
         served[url] ?: throw FeedFailure(404, "Answered 404")
     }
@@ -53,6 +56,7 @@ class SubscriptionsTest {
         override fun findHome() = "https://dav.example/alex/"
         override fun calendars(home: String): List<DavCalendar> {
             listings.incrementAndGet()
+            order += "server"
             return listOf(DavCalendar(home + "work/", "Work", null, "c1", false))
         }
         override fun syncCollection(calendar: String, token: String?) = DavDelta("t1", emptyList(), emptyList())
@@ -184,6 +188,7 @@ class SubscriptionsTest {
         // An answer: not asked again until it is due.
         down = false
         served.remove(link)
+        now = now.plusMillis(com.xern.xrncal.data.Subscriptions.RETRY_MS)
         graph.syncNow()
         assertEquals("Answered 404", theFeed().lastError)
         assertEquals(now.toEpochMilli(), theFeed().refreshedAt)
@@ -194,6 +199,66 @@ class SubscriptionsTest {
         served[link] = feed(match("m1@example.com", "Home game", "2026-12-06"))
         assertNull(graph.refreshFeed(id))
         assertNull(theFeed().lastError)
+    }
+
+    private fun connect() {
+        account.address = "https://dav.example/alex/"
+        account.user = "alex"
+        account.password = "made-up-password-1"
+        account.home = "https://dav.example/alex/"
+    }
+
+    @Test
+    fun theServerIsSyncedBeforeTheFeedsAndARingingRemindersSyncLeavesThemOut() = runBlocking {
+        connect()
+        served[link] = feed(match("m1@example.com", "Home game", "2026-12-06"))
+        graph.subscribe(link, "")
+        now = now.plusMillis(Feeds.REFRESH_MS)
+        order.clear()
+        graph.syncNow()
+        // A feed slow or down used to hold up the push of an edit for its 15-second connect.
+        assertEquals(listOf("server", "feed"), order.toList())
+        now = now.plusMillis(Feeds.REFRESH_MS)
+        order.clear()
+        graph.ring(5_000L) {}
+        assertEquals(listOf("server"), order.toList())
+    }
+
+    @Test
+    fun aFeedNotReachedRestsBeforeTheSyncTriesItAgain() = runBlocking {
+        served[link] = feed(match("m1@example.com", "Home game", "2026-12-06"))
+        graph.subscribe(link, "")
+        down = true
+        now = now.plusMillis(Feeds.REFRESH_MS)
+        asked.set(0)
+        graph.syncNow()
+        assertEquals(1, asked.get())
+        // Every edit's sync used to try it again.
+        now = now.plusSeconds(2)
+        graph.syncNow()
+        assertEquals(1, asked.get())
+        now = now.plusMillis(com.xern.xrncal.data.Subscriptions.RETRY_MS)
+        graph.syncNow()
+        assertEquals(2, asked.get())
+        // Sync now asks it whatever.
+        graph.syncNow(everyFeed = true)
+        assertEquals(3, asked.get())
+        // Reached again: due as usual from then on.
+        down = false
+        graph.syncNow(everyFeed = true)
+        assertEquals(null, theFeed().lastError)
+    }
+
+    @Test
+    fun aFeedRemovedWhileItWasFetchedLeavesNoEventsBehind() = runBlocking {
+        served[link] = feed(match("m1@example.com", "Home game", "2026-12-06"))
+        graph.subscribe(link, "")
+        val id = theFeed().id
+        val rows = store.inCalendar(id)
+        graph.unsubscribe(id)
+        // The refresh's write, landing after the remove.
+        assertEquals(false, store.replaceFeed(id, rows))
+        assertTrue(store.everything().none { it.calendarId == id })
     }
 
     @Test

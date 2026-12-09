@@ -101,7 +101,9 @@ object ReminderChannels {
      * name): make the missing ones, rename those whose calendar was renamed, and remove the ones
      * of calendars gone (another channel, Autostart's, is left alone), unless [prune] is off (one
      * calendar's channel made as its reminder rings). The old single channel goes once the
-     * calendars' channels have been made from it, so its sound and importance carry over.
+     * calendars' channels have been made from it, so its sound and importance carry over: on a
+     * pass over every calendar only, since one calendar's channel made as its reminder rings
+     * before the app is opened would otherwise take it from all the others.
      */
     data class Plan(val create: List<Pair<String, String>>, val rename: List<Pair<String, String>>, val delete: List<String>, val dropLegacy: Boolean)
 
@@ -110,7 +112,7 @@ object ReminderChannels {
         val create = wanted.filterKeys { it !in existing }.toList()
         val rename = wanted.filter { (k, v) -> k in existing && existing[k] != v }.toList()
         val delete = if (prune) existing.keys.filter { isCalendars(it) && it !in wanted } else emptyList()
-        return Plan(create, rename, delete, dropLegacy = LEGACY in existing && wanted.isNotEmpty())
+        return Plan(create, rename, delete, dropLegacy = prune && LEGACY in existing && wanted.isNotEmpty())
     }
 }
 

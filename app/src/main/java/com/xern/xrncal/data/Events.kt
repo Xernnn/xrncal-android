@@ -231,8 +231,28 @@ class EventRepository(
         return moved.id
     }
 
-    /** A resource as it was before a delete, for Undo. */
-    data class Undo(val before: ResourceEntity)
+    /**
+     * A resource as it was before a delete or a move, for Undo; [made] the resource a move's
+     * "This and following" split off, which Undo takes away again.
+     */
+    data class Undo(val before: ResourceEntity, val made: String? = null)
+
+    /**
+     * Moves [occ] as a hold-and-drag dropped it: the editor's draft of it ([Edits.draftOf]) as
+     * [moved] changes it (Moves.timed or Moves.allDay), saved for [scope] through the editor's own
+     * [update], so a date of a series becomes a changed date, the series moves, or it splits, and
+     * the sync sends it as any edit. Returns what Undo needs, or null when the event is gone or
+     * its calendar can't take changes (holidays, subscriptions, read-only calendars).
+     */
+    suspend fun move(occ: Occurrence, scope: Scope, moved: (EventDraft) -> EventDraft): Undo? = withContext(work) {
+        val r = store.resource(occ.resourceId) ?: return@withContext null
+        val cal = store.calendar(r.calendarId) ?: return@withContext null
+        if (cal.readOnly) return@withContext null
+        val res = parse(r, zone()) ?: return@withContext null
+        val draft = moved(Edits.draftOf(res, occ, zone()))
+        val id = updateHere(occ, draft, scope, r.calendarId)
+        Undo(r, made = id.takeIf { it != r.id })
+    }
 
     /** Deletes [occ] (that date, or the whole event); returns what Undo needs to put it back. */
     suspend fun delete(occ: Occurrence, scope: Scope): Undo? = withContext(work) {
@@ -246,11 +266,12 @@ class EventRepository(
     }
 
     /**
-     * Puts a deleted event back as it was, as the laptop's Undo does: its resource again if the
-     * delete is still waiting to go to the server, else made again (with the same UID) if it has
-     * gone there or was never sent. Returns the resource's id.
+     * Puts a deleted or moved event back as it was, as the laptop's Undo does: its resource again
+     * if the delete is still waiting to go to the server, else made again (with the same UID) if it
+     * has gone there or was never sent; what a move split off goes. Returns the resource's id.
      */
     suspend fun undo(u: Undo): String = withContext(work) {
+        u.made?.let { store.deleteLocal(it) }
         val now = store.resource(u.before.id)
         val id = if (now != null) {
             store.saveLocal(now.copy(ics = u.before.ics, deleted = false)).id

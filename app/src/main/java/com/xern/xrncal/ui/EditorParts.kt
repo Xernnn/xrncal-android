@@ -191,7 +191,7 @@ fun RepeatForm(state: EditorState, onPickUntil: () -> Unit) {
     }
     if (r.frequency == Frequency.MONTHLY) {
         // The date, the nth weekday, and the last weekday when the start is in the month's last week.
-        val choices = RepeatRules.monthlyChoices(state.startDate, r)
+        val choices = RepeatRules.monthlyChoices(state.startDate)
         val labels = choices.map { RepeatRules.monthlyLabel(it, state.startDate) }
         FormRow("on") {
             Dropdown(RepeatRules.monthlyLabel(RepeatRules.monthlyOn(r, state.startDate), state.startDate), labels, Modifier.weight(1f)) { i ->

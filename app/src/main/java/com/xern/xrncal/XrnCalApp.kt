@@ -178,12 +178,14 @@ class Graph(
     /**
      * Syncs, then sets the alarm again. [refused] says whether Android is refusing this app the
      * network (the background sync asks): a server out of reach then says nothing about the server,
-     * so the sync line keeps what it said.
+     * so the sync line keeps what it said. The subscriptions due are fetched after the server's
+     * calendars, so a feed whose host is slow or down never holds up an edit's push or the
+     * server's changes; [withFeeds] off (a ringing reminder's sync) leaves them out.
      */
-    suspend fun syncNow(refused: () -> Boolean = { false }, everyFeed: Boolean = false): SyncEnd {
+    suspend fun syncNow(refused: () -> Boolean = { false }, everyFeed: Boolean = false, withFeeds: Boolean = true): SyncEnd {
         if (!account.connected) {
             // The subscriptions alone: each feed's failure is its own, shown in Accounts.
-            if (feeds.refreshDue(everyFeed)) {
+            if (withFeeds && feeds.refreshDue(everyFeed)) {
                 reminders.rearm()
                 refreshWidgets()
             }
@@ -193,7 +195,6 @@ class Graph(
         _status.value = _status.value.copy(running = true)
         var end = SyncEnd.FAILED
         val error = try {
-            feeds.refreshDue(everyFeed)
             engine.sync()
             account.lastSync = clock().toEpochMilli()
             end = SyncEnd.DONE
@@ -212,6 +213,8 @@ class Graph(
             e.message ?: e.toString()
         }
         if (error != null) account.lastError = error
+        // Each feed's failure is its own, kept on it for Accounts.
+        if (withFeeds) feeds.refreshDue(everyFeed)
         _status.value = SyncStatus(false, account.lastSync, account.lastError)
         reminders.rearm()
         refreshWidgets()
@@ -226,13 +229,14 @@ class Graph(
     }
 
     /**
-     * The reminder alarm went off: a sync first, so an event moved or deleted on the laptop doesn't
-     * ring, but waited for [waitMs] at most. A call blocked on a slow or dead connection can't be
+     * The reminder alarm went off: a sync of the server's calendars first, so an event moved or
+     * deleted on the laptop doesn't ring, but waited for [waitMs] at most. A call blocked on a slow or dead connection can't be
      * interrupted (8 seconds used to become about 75), so the sync isn't stopped either: it goes on
      * by itself while the reminders due are shown, and the alarm is set again.
      */
     suspend fun ring(waitMs: Long = RING_WAIT_MS, show: (Ring) -> Unit) {
-        val sync = scope.launch { syncNow() }
+        // The server's calendars only: a subscription's download isn't worth a late reminder.
+        val sync = scope.launch { syncNow(withFeeds = false) }
         withTimeoutOrNull(waitMs) { sync.join() }
         reminders.ringing().forEach(show)
         reminders.rearm()
