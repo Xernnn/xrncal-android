@@ -275,11 +275,11 @@ private val BUSY_DAY: List<Occurrence> by lazy {
 }
 
 @Composable
-private fun AllDayWeek(extra: List<Occurrence>) = Themed(dark = true) {
+private fun AllDayWeek(extra: List<Occurrence>, open: Boolean = false) = Themed(dark = true) {
     val week = (0L until 7L).map { LocalDate.of(2026, 11, 23).plusDays(it) }
     Column(Modifier.fillMaxSize()) {
         Bar("November", "week 48")
-        TimeGridPage(week, between(week.first(), week.last()) + extra, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp)
+        TimeGridPage(week, between(week.first(), week.last()) + extra, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp, allDayOpen = open)
     }
 }
 
@@ -287,19 +287,30 @@ private fun AllDayWeek(extra: List<Occurrence>) = Themed(dark = true) {
 @Composable
 fun WeekBusyAllDayPreview() = AllDayWeek(BUSY_DAY + allDay("Hội chợ (made up)", "family", "2026-11-24", "2026-11-26"))
 
+@Preview(name = "Week, twelve all-day, opened", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekBusyAllDayOpenPreview() = AllDayWeek(BUSY_DAY + allDay("Hội chợ (made up)", "family", "2026-11-24", "2026-11-26"), open = true)
+
 @Preview(name = "Week, three all-day", widthDp = 400, heightDp = 860)
 @Composable
 fun WeekThreeAllDayPreview() = AllDayWeek(BUSY_DAY.take(3))
 
-@Preview(name = "Day, twelve all-day", widthDp = 400, heightDp = 860)
 @Composable
-fun DayBusyAllDayPreview() = Themed(dark = true) {
+private fun AllDayDay(open: Boolean) = Themed(dark = true) {
     val day = LocalDate.of(2026, 11, 25)
     Column(Modifier.fillMaxSize()) {
         Bar("Wednesday 25", "November")
-        TimeGridPage(listOf(day), between(day, day) + BUSY_DAY, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp)
+        TimeGridPage(listOf(day), between(day, day) + BUSY_DAY, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp, allDayOpen = open)
     }
 }
+
+@Preview(name = "Day, twelve all-day", widthDp = 400, heightDp = 860)
+@Composable
+fun DayBusyAllDayPreview() = AllDayDay(open = false)
+
+@Preview(name = "Day, twelve all-day, opened", widthDp = 400, heightDp = 860)
+@Composable
+fun DayBusyAllDayOpenPreview() = AllDayDay(open = true)
 
 @Preview(name = "Editor, conflict", widthDp = 400, heightDp = 860)
 @Composable
