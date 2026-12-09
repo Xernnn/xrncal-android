@@ -137,21 +137,40 @@ object Agenda {
 /**
  * The days the List view has read, as One Calendar's agenda keeps going: [STEP] months from the
  * date it was opened at ([start]), then [STEP] more at either end that comes within [NEAR] rows
- * of the screen. An end stops once its last [STEP] months brought no day with events (an empty
- * past before the calendars' first event), and never goes past [LIMIT] years from [start].
+ * of the screen. An end whose last [STEP] months brought no day with events reaches on to the
+ * next one further out ([earlier] and [later], looked up by [emptyBefore] and [emptyAfter]), so
+ * an empty half-year doesn't end the list; it stops once there is none (the past before the
+ * calendars' first event), and never goes past [LIMIT] years from [start].
  */
 data class AgendaWindow(val start: LocalDate, val from: LocalDate = start, val to: LocalDate = start.plusMonths(STEP)) {
+    /** The furthest back and ahead the list goes. */
+    val oldest: LocalDate get() = start.minusYears(LIMIT)
+    val newest: LocalDate get() = start.plusYears(LIMIT)
+
+    /**
+     * Whether the [STEP] months last read at the top held no day with events, [firstDay] the first
+     * read. The day where they meet the months read before counts as theirs, so a step that
+     * reached a day found past an empty half-year ([earlier]) isn't empty.
+     */
+    fun emptyBefore(firstDay: LocalDate?): Boolean = from != start && firstDay?.isAfter(from.plusMonths(STEP)) != false
+
+    /** Whether the [STEP] months last read at the end held no day with events, [lastDay] the last read (see [emptyBefore]). */
+    fun emptyAfter(lastDay: LocalDate?): Boolean = to != start.plusMonths(STEP) && lastDay?.isBefore(to.minusMonths(STEP)) != false
+
     /**
      * The span after the screen shows rows [first] to [last] of [rows] (the list's own count),
-     * with [firstDay] and [lastDay] the first and last days with events read for this span.
+     * with [firstDay] and [lastDay] the first and last days with events read for this span, and
+     * [earlier] and [later] the nearest days with events before [from] and after [to] (looked up
+     * only for an end that is [emptyBefore] or [emptyAfter]; null: none, or not looked up).
      */
-    fun next(first: Int, last: Int, rows: Int, firstDay: LocalDate?, lastDay: LocalDate?): AgendaWindow {
-        val earlier = first < NEAR && from.isAfter(start.minusYears(LIMIT)) &&
-            (from == start || firstDay?.isBefore(from.plusMonths(STEP)) == true)
-        val later = last >= rows - 1 - NEAR && to.isBefore(start.plusYears(LIMIT)) &&
-            (to == start.plusMonths(STEP) || lastDay?.isAfter(to.minusMonths(STEP)) == true)
-        if (!earlier && !later) return this
-        return copy(from = if (earlier) from.minusMonths(STEP) else from, to = if (later) to.plusMonths(STEP) else to)
+    fun next(first: Int, last: Int, rows: Int, firstDay: LocalDate?, lastDay: LocalDate?, earlier: LocalDate? = null, later: LocalDate? = null): AgendaWindow {
+        val back = first < NEAR && from.isAfter(oldest) && (!emptyBefore(firstDay) || earlier != null)
+        val ahead = last >= rows - 1 - NEAR && to.isBefore(newest) && (!emptyAfter(lastDay) || later != null)
+        if (!back && !ahead) return this
+        // Past an empty half-year, the step reaches the next day with events and goes [STEP] months on from it.
+        val nextFrom = minOf(from.minusMonths(STEP), earlier?.takeIf { emptyBefore(firstDay) }?.minusMonths(STEP) ?: from).let { maxOf(it, oldest) }
+        val nextTo = maxOf(to.plusMonths(STEP), later?.takeIf { emptyAfter(lastDay) }?.plusMonths(STEP) ?: to).let { minOf(it, newest) }
+        return copy(from = if (back) nextFrom else from, to = if (ahead) nextTo else to)
     }
 
     companion object {
