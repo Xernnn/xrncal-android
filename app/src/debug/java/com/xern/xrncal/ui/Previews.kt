@@ -127,8 +127,24 @@ private fun between(from: LocalDate, to: LocalDate) = EVENTS.filter { !it.firstD
 
 /** The calendar's top bar, as App draws it. */
 @Composable
-private fun Bar(title: String, subtitle: String? = null) =
-    TopBar(title, subtitle, TODAY.dayOfMonth, CALENDARS, "caldav.example.com", {}, {}, {}, {}, { _, _ -> })
+private fun Bar(title: String, subtitle: String? = null, pending: com.xern.xrncal.data.Pending = com.xern.xrncal.data.Pending.NONE) =
+    TopBar(title, subtitle, TODAY.dayOfMonth, CALENDARS, "caldav.example.com", {}, {}, {}, {}, { _, _ -> }, pending = pending)
+
+/** The dot by the title: a change waiting to be sent, then a failed sync, in both themes. */
+@Preview(name = "Not sent", widthDp = 400, heightDp = 300)
+@Composable
+fun PendingPreview() = Column(Modifier.fillMaxSize()) {
+    for (dark in listOf(true, false)) {
+        Box(Modifier.weight(1f)) {
+            Themed(dark = dark, wallpaper = false) {
+                Column {
+                    Bar("November", pending = com.xern.xrncal.data.Pending.WAITING)
+                    Bar("September 2023", "week 36", pending = com.xern.xrncal.data.Pending.FAILED)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun MonthScreen(dark: Boolean) = Themed(dark = dark) {
@@ -155,6 +171,24 @@ fun DayPopupPreview() = Themed(dark = true) {
         MonthScreen(true)
         val day = LocalDate.of(2026, 11, 24)
         DayPopup(day, com.xern.xrncal.domain.Agenda.sortDay(between(day, day), day), look(), {}, {}, {}, {})
+    }
+}
+
+@Preview(name = "Jump to a date", widthDp = 400, heightDp = 860)
+@Composable
+fun JumpPreview() = Themed(dark = true) {
+    Box(Modifier.fillMaxSize()) {
+        MonthScreen(true)
+        JumpDialog(YearMonth.of(2026, 9), TODAY, {}, {})
+    }
+}
+
+@Preview(name = "Jump to a date, light", widthDp = 400, heightDp = 860)
+@Composable
+fun JumpLightPreview() = Themed(dark = false) {
+    Box(Modifier.fillMaxSize()) {
+        MonthScreen(false)
+        JumpDialog(YearMonth.of(2023, 9), TODAY, {}, {})
     }
 }
 
@@ -271,7 +305,7 @@ fun DayBusyAllDayPreview() = Themed(dark = true) {
 @Composable
 fun ConflictPreview() = Themed(dark = true) {
     val state = EditorState(EventDraft("Dentist", false, LocalDate.of(2026, 11, 26), LocalTime.of(16, 0), LocalDate.of(2026, 11, 26), LocalTime.of(17, 0), ZONE, reminders = listOf(EventReminder(30)), location = "12 Made-up Street"), "home")
-    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, syncProblem = "conflict", onDelete = {}, onCopy = {}, onShare = {})
+    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, syncProblem = "conflict", onDelete = {}, onCopy = {}, onShare = {}, onShareText = {})
 }
 
 @Preview(name = "Holiday", widthDp = 400, heightDp = 860)
@@ -279,7 +313,7 @@ fun ConflictPreview() = Themed(dark = true) {
 fun LockedPreview() = Themed(dark = true) {
     val h = EVENTS.first { it.calendarId == HolidayCalendar.VIETNAM.id }
     val state = EditorState(EventDraft(h.title, true, h.firstDay, LocalTime.MIDNIGHT, h.lastDay, LocalTime.MIDNIGHT, ZONE, notes = h.notes, color = h.color), h.calendarId)
-    EditorScreen(state, false, CALENDARS.filter { it.id == h.calendarId }, look(), {}, {}, locked = true, onCopy = {}, onShare = {})
+    EditorScreen(state, false, CALENDARS.filter { it.id == h.calendarId }, look(), {}, {}, locked = true, onCopy = {}, onShare = {}, onShareText = {})
 }
 
 @Preview(name = "Editor", widthDp = 400, heightDp = 1200)
@@ -289,7 +323,7 @@ fun EditorPreview() = Themed(dark = false) {
         EventDraft("Phở with Tuấn", false, LocalDate.of(2026, 11, 27), LocalTime.of(18, 30), LocalDate.of(2026, 11, 27), LocalTime.of(20, 0), ZONE, "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR", listOf(EventReminder(30)), "Phở Made-up, District 3", ""),
         "family",
     )
-    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, aids = EditorAids(emoji = true))
+    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, onShareText = {}, aids = EditorAids(emoji = true))
 }
 
 @Preview(name = "Add", widthDp = 400, heightDp = 860)
@@ -325,7 +359,7 @@ fun YearPreview() = Themed(dark = true) {
 @Composable
 fun FilterPreview() = Themed(dark = true) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.padding(start = 150.dp, top = 60.dp).background(LocalInk.current.sheet)) { FilterList(CALENDARS, "caldav.example.com") { _, _ -> } }
+        Box(Modifier.padding(start = 150.dp, top = 60.dp).background(LocalInk.current.sheet)) { FilterList(CALENDARS + CalendarInfo("feed:1", "Made-up FC", 0xFF9B6DD8.toInt(), true, true, EventRepository.FEED_GROUP), "caldav.example.com") { _, _ -> } }
     }
 }
 
@@ -391,6 +425,21 @@ fun AccountsPreview() = Themed(dark = true) {
     AccountsScreen(
         AccountView("https://caldav.example.com/", "alex", true, SyncStatus(lastSync = NOW.toEpochMilli()), 4),
         listOf(Problem("p1", "Dentist", "Home", "conflict")), look(), false, null, {}, { _, _, _ -> }, {}, {}, {}, {},
+    )
+}
+
+@Preview(name = "Accounts, subscriptions", widthDp = 400, heightDp = 1100)
+@Composable
+fun SubscriptionsPreview() = Themed(dark = true) {
+    val at = NOW.minusSeconds(2 * 3600).toEpochMilli()
+    AccountsScreen(
+        AccountView("https://caldav.example.com/", "alex", true, SyncStatus(lastSync = NOW.toEpochMilli()), 4),
+        emptyList(), look(), false, null, {}, { _, _, _ -> }, {}, {}, {}, {},
+        feeds = listOf(
+            com.xern.xrncal.data.Subscription("feed:1", "Made-up FC", 0xFF9B6DD8.toInt(), "fixtures.example.com", at, null),
+            com.xern.xrncal.data.Subscription("feed:2", "Term dates", 0xFF009688.toInt(), "school.example.edu", at, "Answered 404"),
+        ),
+        feedError = "Not a calendar",
     )
 }
 

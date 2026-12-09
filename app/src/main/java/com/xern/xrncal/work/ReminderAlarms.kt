@@ -78,13 +78,90 @@ class PrefsSnoozeLog(private val prefs: SharedPreferences) : com.xern.xrncal.dat
         }
 }
 
-/** The notifications: channel "Reminders". */
-object ReminderNotes {
-    const val CHANNEL = "reminders"
+/**
+ * Which notification channels the reminders want: one per calendar that can ring (the server's,
+ * the phone's own, a subscription), named after it, so Android's own settings (HyperOS's too) can
+ * make one calendar ring loudly and keep another silent, with no setting in the app.
+ */
+object ReminderChannels {
+    /** The one channel every reminder rang on up to 1.2.4. */
+    const val LEGACY = "reminders"
 
-    fun channel(context: Context) {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
+    /** The group the calendars' channels are listed under. */
+    const val GROUP = "reminders"
+
+    private const val PREFIX = "reminders:"
+
+    fun id(calendarId: String) = PREFIX + calendarId
+
+    fun isCalendars(channelId: String) = channelId.startsWith(PREFIX)
+
+    /**
+     * What to do with the channels there are ([existing]: id to name) for [calendars] (id to
+     * name): make the missing ones, rename those whose calendar was renamed, and remove the ones
+     * of calendars gone (another channel, Autostart's, is left alone), unless [prune] is off (one
+     * calendar's channel made as its reminder rings). The old single channel goes once the
+     * calendars' channels have been made from it, so its sound and importance carry over.
+     */
+    data class Plan(val create: List<Pair<String, String>>, val rename: List<Pair<String, String>>, val delete: List<String>, val dropLegacy: Boolean)
+
+    fun plan(calendars: List<Pair<String, String>>, existing: Map<String, String>, prune: Boolean = true): Plan {
+        val wanted = calendars.associate { (cal, name) -> id(cal) to name.ifBlank { "Calendar" } }
+        val create = wanted.filterKeys { it !in existing }.toList()
+        val rename = wanted.filter { (k, v) -> k in existing && existing[k] != v }.toList()
+        val delete = if (prune) existing.keys.filter { isCalendars(it) && it !in wanted } else emptyList()
+        return Plan(create, rename, delete, dropLegacy = LEGACY in existing && wanted.isNotEmpty())
+    }
+}
+
+/** The notifications: a channel per calendar ([ReminderChannels]), in the group "Reminders". */
+object ReminderNotes {
+    /**
+     * The channels made, renamed and removed as [calendars] (id to name) stand. A new calendar's
+     * channel takes the old single channel's settings while that one is there (its importance,
+     * sound, vibration, lights, lock-screen and badge), so a phone updated from 1.2.4 keeps
+     * ringing as it did, then the old one goes; without it, a new channel rings and vibrates,
+     * as the old one did by default.
+     */
+    fun keepChannels(context: Context, calendars: List<Pair<String, String>>, prune: Boolean = true) {
+        val notes = context.getSystemService(NotificationManager::class.java)
+        val existing = notes.notificationChannels.associate { it.id to it.name.toString() }
+        val plan = ReminderChannels.plan(calendars, existing, prune)
+        if (plan.create.isEmpty() && plan.rename.isEmpty() && plan.delete.isEmpty() && !plan.dropLegacy) return
+        notes.createNotificationChannelGroup(android.app.NotificationChannelGroup(ReminderChannels.GROUP, "Reminders"))
+        val legacy = notes.getNotificationChannel(ReminderChannels.LEGACY)
+        for ((id, name) in plan.create) notes.createNotificationChannel(fresh(id, name, legacy))
+        for ((id, name) in plan.rename) notes.getNotificationChannel(id)?.let { c ->
+            c.name = name
+            notes.createNotificationChannel(c)
+        }
+        for (id in plan.delete) notes.deleteNotificationChannel(id)
+        if (plan.dropLegacy) notes.deleteNotificationChannel(ReminderChannels.LEGACY)
+    }
+
+    /** A calendar's new channel, as [from] (the old single channel) was set, or as it was made. */
+    private fun fresh(id: String, name: String, from: NotificationChannel?): NotificationChannel =
+        NotificationChannel(id, name, from?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
+            group = ReminderChannels.GROUP
+            if (from == null) {
+                enableVibration(true)
+                return@apply
+            }
+            setSound(from.sound, from.audioAttributes)
+            enableVibration(from.shouldVibrate())
+            from.vibrationPattern?.let { vibrationPattern = it }
+            enableLights(from.shouldShowLights())
+            lightColor = from.lightColor
+            lockscreenVisibility = from.lockscreenVisibility
+            setShowBadge(from.canShowBadge())
+        }
+
+    /** The channel [calendarId]'s reminders ring on, made now if the calendars' weren't yet. */
+    fun channel(context: Context, calendarId: String, name: String?): String {
+        val id = ReminderChannels.id(calendarId)
+        val notes = context.getSystemService(NotificationManager::class.java)
+        if (notes.getNotificationChannel(id) == null) keepChannels(context, listOf(calendarId to (name ?: "Calendar")), prune = false)
+        return id
     }
 
     fun allowed(context: Context): Boolean =
@@ -99,10 +176,10 @@ object ReminderNotes {
      * Options' snooze length). With "Notification data sensitive" on, the lock screen shows only
      * that a reminder is there.
      */
-    fun show(context: Context, ring: Ring, h24: Boolean, snoozeMinutes: Int = 10, sensitive: Boolean = false) {
+    fun show(context: Context, ring: Ring, h24: Boolean, snoozeMinutes: Int = 10, sensitive: Boolean = false, calendarName: String? = null) {
         if (!allowed(context)) return
-        channel(context)
         val o = ring.occurrence
+        val channel = channel(context, o.calendarId, calendarName)
         val snooze = PendingIntent.getBroadcast(
             context,
             ring.key.hashCode(),
@@ -121,7 +198,7 @@ object ReminderNotes {
         )
         val time = if (o.allDay) Format.dayShort(o.firstDay) else Format.span(o, h24)
         val text = listOf(time, o.location).filter { it.isNotBlank() }.joinToString(" · ")
-        val n = Notification.Builder(context, CHANNEL)
+        val n = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(o.title.ifBlank { "(no title)" })
             .setContentText(text)
@@ -134,7 +211,7 @@ object ReminderNotes {
             .addAction(Notification.Action.Builder(null, "Snooze " + com.xern.xrncal.domain.Reminders.choiceLabel(snoozeMinutes), snooze).build())
             .setVisibility(if (sensitive) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
             .apply {
-                if (sensitive) setPublicVersion(Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification).setContentTitle("Reminder").build())
+                if (sensitive) setPublicVersion(Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setContentTitle("Reminder").build())
             }
             .build()
         context.getSystemService(NotificationManager::class.java).notify(tag(o), 1, n)
@@ -153,10 +230,11 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     AndroidAlarmScheduler.RING -> {
+                        val names = graph.store.calendars().associate { it.id to it.name }
                         // An event moved or deleted on the laptop shouldn't ring: sync first, briefly.
                         graph.ring { ring ->
                             val s = graph.settings.value
-                            ReminderNotes.show(context, ring, com.xern.xrncal.ui.Format.is24(context, s.clock), s.snoozeMinutes, s.privateNotifications)
+                            ReminderNotes.show(context, ring, com.xern.xrncal.ui.Format.is24(context, s.clock), s.snoozeMinutes, s.privateNotifications, names[ring.occurrence.calendarId])
                         }
                     }
                     ReminderNotes.SNOOZE -> {
@@ -168,7 +246,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     else -> {
                         graph.reminders.rearm() // boot, update, time, zone
                         Widgets.refresh(context)
-                        if (intent.action == Intent.ACTION_BOOT_COMPLETED && graph.account.connected) SyncWork.now(context)
+                        if (intent.action == Intent.ACTION_BOOT_COMPLETED && graph.wantsSync()) SyncWork.now(context)
                     }
                 }
             } finally {

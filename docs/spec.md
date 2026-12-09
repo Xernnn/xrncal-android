@@ -154,10 +154,12 @@ labels only: no hints, explanations, empty-state sentences or legends.
 Everything is kept in Room on the phone; the server is a copy of the calendars, not the store
 the screens read.
 
-- **calendars**: id (the collection URL for CalDAV, `local:<uuid>` for the phone's own), account
-  (`caldav` or `local`), name, colour (the server's `calendar-color`, else one from the palette),
-  read-only (no `write` in `current-user-privilege-set`), shown (the drawer switch), sync state
-  (ctag, sync-token), the last error.
+- **calendars**: id (the collection URL for CalDAV, `local:<uuid>` for the phone's own,
+  `feed:<uuid>` for a subscription), account (`caldav`, `local` or `feed`), name, colour (the
+  server's `calendar-color`, else one from the palette), read-only (no `write` in
+  `current-user-privilege-set`; always for a subscription), shown (the drawer switch), sync state
+  (ctag, sync-token; a subscription's ctag is the SHA-1 of its last copy), the last error, and a
+  subscription's link and last fetch (schema 3: `feedUrl`, `refreshedAt`).
 - **resources**: one per calendar object resource: its local id, calendar, href and ETag on the
   server, **its iCalendar text as the server sent it (or as edited here)**, and columns worked out
   from it for finding it: UID, title, the span its dates can fall in (open-ended for an endless
@@ -255,6 +257,35 @@ it, under one mutex.
    AES-GCM under an Android Keystore key, never in plain preferences. Plain `http://` is allowed
    only to the machine itself and an emulator's host, in debug builds.
 
+## Subscriptions (webcal / .ics links)
+
+As the laptop has them since its migration 017: a calendar subscribed to by link, a published
+.ics feed (a school timetable, a team's fixtures, a calendar shared as a link). Each phone and
+laptop subscribes itself; nothing about subscriptions goes to the CalDAV server.
+
+- **Adding**, in Accounts' Subscriptions: the link (`webcal://`, `webcals://` or `https://`, or an
+  address with none, all fetched over https; plain http is refused, as Android refuses it to the
+  app, and so is any other kind of link) and a name (else the feed's `X-WR-CALNAME`, else the
+  host). The feed is fetched and read before anything is made, so a wrong link says why ("Answered
+  404", "Not a calendar", "Not reachable", "Too large": over 5 MB, the laptop's cap) and leaves
+  nothing behind. It becomes a read-only calendar in the laptop's subscription colour (#9b6dd8),
+  listed under Subscriptions in the filter.
+- **Its events**: each UID's VEVENTs (a series and its changed dates) are one resource, with the
+  VTIMEZONEs they name, under an id made from the calendar and the UID (`feed-<uuid3>`), the same
+  at every refresh, so a reminder already rung or an event open stays itself. An event without a
+  UID is known by its title and first day; one without a start is left out. They show, search
+  and ring (by their own VALARMs, as any event) like the others, and can't be edited.
+- **Refreshing**: with the sync, each feed six hours after its last fetch; Sync now (the drawer's
+  and Accounts') fetches every feed; a row's Refresh fetches that one. An unchanged feed (the same
+  SHA-1) changes no event; a changed one replaces the calendar's events in one step. A failure
+  keeps the events and shows on the row in the warning colour: an answer (404, not a calendar)
+  waits until the feed is due again, so a dead link isn't asked at every sync, while a feed not
+  reached is tried at the next. The link is never shown whole or logged (a private feed's address
+  is its password): the row shows its host and last fetch.
+- **Without an account** the subscriptions still sync: the background sync is booked while an
+  account or a subscription is set, and signing out removes the server's calendars only.
+- **Remove** asks first, then the calendar and its events go.
+
 ## Reminders
 
 After every sync, every change, a start of the app, a reboot, an update and a change of time or
@@ -306,7 +337,10 @@ on.
   nothing, a "This and following" split read back by a second phone. `ManifestTest`. Reminder
   planning. Against stand-in servers: what a calendar list may remove (`CalendarListingTest`),
   changes made while a sync sends (`SyncWhileEditingTest`), a reminder while the server hangs
-  (`ReminderRingTest`).
+  (`ReminderRingTest`). Subscriptions against a stand-in feed server (`SubscriptionsTest`), the
+  links and feeds themselves in `domain/` (`FeedsTest`), schema 2 opened by schema 3
+  (`DatabaseMigrationTest`), the channels per calendar (`ReminderChannelsTest`), the dot
+  (`PendingMarkTest`), the text shared (`ShareTextTest`) and the month picker (`JumpTest`).
 - CI (GitHub Actions) installs Radicale 3.8.1 with pip and runs every test and a debug build.
   Robolectric runs offline on the Android jar Gradle resolves (and CI's Gradle cache keeps): its
   own download from Maven Central failed a run now and then.
@@ -419,7 +453,13 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
 
 - Title and subtitle: Month "November"; Week "November" over "week 48"; Day "Tuesday 24" over
   "November"; List "November"; Year "2026" (the year is added to a month that isn't this year's).
-  **Tapping the subtitle zooms out** to the month.
+  **Tapping the subtitle zooms out** to the month. **Tapping the title, or holding Today, jumps
+  to a date**: a month picker, the year between ‹ and › over the twelve months, the month on
+  screen filled and this month in the signal colour, as One Calendar's Windows app has one;
+  picking a month opens the view on its first day (today, for this month), 99 years either way.
+- **A dot beside the title** while changes to the server's calendars wait to be sent (the
+  accent), or when the last sync failed, a calendar couldn't be synced, or a change was refused or
+  is in conflict (the warning colour). The phone's own calendar never counts.
 - Buttons: **+** (a menu with "Add appointment"), **Filter** (a pop-up of every calendar with a
   checkbox in its colour, grouped by account, the holiday calendars last, as One Calendar's
   filter), and **Today** (today's date in a calendar glyph).
@@ -443,8 +483,10 @@ Tapping an event opens it.
 
 As in One Calendar and on the laptop; the detail page of phase 1 is gone.
 
-- The editor's bar: ✕, "Edit", ⋮ (**Copy**: a new event with the same fields; **Share**: the
-  event as an `.ics` file through Android's share sheet), **Delete**, ✓.
+- The editor's bar: ✕, "Edit", ⋮ (**Copy**: a new event with the same fields; **Share as text**:
+  the title, the date and time, and the place, a line each, for a chat app, which shows an `.ics`
+  file as an attachment nobody opens; **Share as .ics**: the event as an `.ics` file), both
+  through Android's share sheet, **Delete**, ✓.
 - **Delete** closes the editor and shows "Deleted" with **Undo** for a few seconds, as the laptop
   does; Undo puts the event back as it was (made again on the server if the delete had already
   gone there).
@@ -509,7 +551,8 @@ One Calendar's Options list, each a page:
 - **Calendar colors**: every calendar's colour (item 2).
 - **Theme**: item 1.
 - **Reminders**: the defaults for timed and all-day events; notifications: hide details on the
-  lock screen, the snooze length, and Android's notification settings for the app.
+  lock screen, the snooze length, and Android's notification settings for the app, where each
+  calendar has a channel of its own (item 13).
 - **Synchronisation**: history (how far back events are shown and searched: 1, 2, 3, 5 years or
   all, the default, as the laptop shows every year, where One Calendar keeps three; the phone
   keeps every event's text either way, so the sync needs no new rules), and the automatic
@@ -570,6 +613,14 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
 A reminder's notification has **Open** and **Snooze** (5, 10, 15, 30 minutes or an hour, as the
 laptop offers; the length is chosen in Options, Reminders, 10 minutes by default). A snoozed
 reminder rings again at its new time, even after a reboot.
+
+Each calendar that can ring (the server's, the phone's own, a subscription) has a notification
+channel of its own, named after it, in a group "Reminders", so Android's settings (HyperOS's too)
+can make one calendar ring through and keep another silent, with no setting in the app. The
+channels are kept to the calendars at every start, sync and sign-out: renamed with their calendar,
+removed with it. Up to 1.2.4 every reminder rang on one channel, "Reminders"; on the first start
+after the update each calendar's channel takes its importance, sound, vibration, lights,
+lock-screen visibility and badge, so the phone rings as it did, and then it is removed.
 
 ### 14. Accessibility
 
@@ -701,6 +752,6 @@ extras' names against Android's own and an import into the store (`OtherAppsTest
 
 ## Later
 
-Calendar names, and making calendars on the server; a
-jump-to-date picker; a whole calendar exported as .ics (one event is shared as one); Google and
-Microsoft accounts; guests.
+Calendar names, and making calendars on the server; a whole calendar exported as .ics (one event
+is shared as one); Google and Microsoft accounts; guests; opening a `webcal://` link tapped in
+another app straight into a subscription.

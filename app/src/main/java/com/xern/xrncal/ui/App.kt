@@ -107,6 +107,8 @@ fun App(graph: Graph) {
     val today = now.atZone(zone).toLocalDate()
     val firstDay = firstDayOf(settings.weekStart)
     val calendars by produceState(emptyList<CalendarInfo>(), revision, settings.holidays) { value = graph.events.calendars() }
+    // The mark by the title: read again with every change in the store (a push marks one sent) and every sync.
+    val pending by produceState(com.xern.xrncal.data.Pending.NONE, revision, status) { value = graph.events.pending(graph.account.connected, status.error) }
     val look = lookOf(context, settings, calendars, today)
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -116,6 +118,8 @@ fun App(graph: Graph) {
     val anchorState = remember { Anchor(today) }
     var anchor by anchorState::date
     var popup by remember { mutableStateOf<LocalDate?>(null) }
+    // The month picker (Jump), open while not null: the month on screen when it was opened.
+    var jumping by remember { mutableStateOf<YearMonth?>(null) }
     var asking by remember { mutableStateOf<Pair<String, (Scope) -> Unit>?>(null) }
     var undo by remember { mutableStateOf<EventRepository.Undo?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -197,7 +201,7 @@ fun App(graph: Graph) {
                     stack += Screen.Search
                     scope.launch { drawer.close() }
                 },
-                onSync = { scope.launch { graph.syncNow() } },
+                onSync = { scope.launch { graph.syncNow(everyFeed = true) } },
                 onAccounts = {
                     stack += Screen.Accounts
                     scope.launch { drawer.close() }
@@ -217,6 +221,8 @@ fun App(graph: Graph) {
                 onAdd = { add(if (view == View.DAY || YearMonth.from(anchor) != YearMonth.from(today)) anchor else today) },
                 onToday = { todayAction() },
                 onToggle = { id, on -> scope.launch { graph.events.setShown(id, on, graph.settings) } },
+                onJump = { jumping = YearMonth.from(anchor) },
+                pending = pending,
             )
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
                 key(view, firstDay, anchorState.turn) {
@@ -345,6 +351,14 @@ fun App(graph: Graph) {
         }
     }
 
+    // The pager is made again at the month picked, in whichever view is open.
+    jumping?.let { shown ->
+        JumpDialog(shown, today, onPick = { ym ->
+            jumping = null
+            anchorState.jump(Jump.dateOf(ym, today))
+        }, onDismiss = { jumping = null })
+    }
+
     popup?.let { day ->
         val list = occurrences(graph, day, day, revision, settings.holidays)
         DayPopup(day, Agenda.sortDay(list, day), look, onEvent = ::open, onAdd = {
@@ -412,6 +426,7 @@ fun App(graph: Graph) {
                     if (cal != null) stack += Screen.Edit(EditorState(state.draft().copy(reminders = state.reminders ?: defaults.forNew(state.allDay)), cal), null)
                 },
                 onShare = occ?.let { o -> { scope.launch { shareEvent(context, o.title, graph.events.shareText(o)) } } },
+                onShareText = occ?.let { o -> { shareText(context, o.title, Format.shareText(o, look.h24, zone)) } },
                 onKeepMine = { occ?.let { o -> scope.launch { graph.events.keepMine(o.resourceId); close() } } },
                 onKeepTheirs = {
                     occ?.let { o ->
@@ -441,7 +456,7 @@ fun App(graph: Graph) {
                 val before = graph.settings.value
                 graph.settings.update(change)
                 val after = graph.settings.value
-                if (after.syncMinutes != before.syncMinutes && graph.account.connected) SyncWork.keep(context, after.syncMinutes)
+                if (after.syncMinutes != before.syncMinutes) scope.launch { if (graph.wantsSync()) SyncWork.keep(context, after.syncMinutes) }
                 scope.launch { graph.reminders.rearm() }
                 graph.refreshWidgets()
             },
@@ -454,6 +469,12 @@ fun App(graph: Graph) {
             // Sign out asks first, with the changes it would throw away (null: not asking).
             var signingOut by remember { mutableStateOf<Int?>(null) }
             val problems by produceState(emptyList<Problem>(), revision) { value = graph.events.problems() }
+            val feeds by produceState(emptyList<com.xern.xrncal.data.Subscription>(), revision) { value = graph.feeds.list() }
+            var subscribing by remember { mutableStateOf(false) }
+            var feedError by remember { mutableStateOf<String?>(null) }
+            var refreshing by remember { mutableStateOf<String?>(null) }
+            // Remove asks first (null: not asking).
+            var removing by remember { mutableStateOf<com.xern.xrncal.data.Subscription?>(null) }
             val account = AccountView(graph.account.address, graph.account.user, graph.account.connected, status, calendars.count { it.group == EventRepository.SERVER_GROUP })
             AccountsScreen(
                 account, problems, look, connecting, error,
@@ -467,17 +488,49 @@ fun App(graph: Graph) {
                         if (error == null) SyncWork.keep(context, settings.syncMinutes)
                     }
                 },
-                onSync = { scope.launch { graph.syncNow() } },
+                onSync = { scope.launch { graph.syncNow(everyFeed = true) } },
                 onSignOut = { scope.launch { signingOut = graph.events.unsent() } },
                 onKeepMine = { id -> scope.launch { graph.events.keepMine(id) } },
                 onKeepTheirs = { id -> scope.launch { val _ = runCatching { graph.engine.keepTheirs(id) } } },
+                feeds = feeds,
+                subscribing = subscribing,
+                feedError = feedError,
+                refreshing = refreshing,
+                onSubscribe = { link, name ->
+                    subscribing = true
+                    feedError = null
+                    scope.launch {
+                        feedError = graph.subscribe(link, name)
+                        subscribing = false
+                        if (feedError == null) SyncWork.keep(context, settings.syncMinutes)
+                    }
+                },
+                onRefreshFeed = { id ->
+                    refreshing = id
+                    scope.launch {
+                        // A failure is kept on the subscription's row.
+                        val _ = graph.refreshFeed(id)
+                        refreshing = null
+                    }
+                },
+                onRemoveFeed = { id -> removing = feeds.firstOrNull { it.id == id } },
             )
+            removing?.let { f ->
+                RemoveFeedDialog(f.name, onRemove = {
+                    removing = null
+                    scope.launch {
+                        graph.unsubscribe(f.id)
+                        if (!graph.wantsSync()) SyncWork.stop(context)
+                    }
+                }, onDismiss = { removing = null })
+            }
             signingOut?.let { unsent ->
                 SignOutDialog(unsent, onSignOut = {
                     signingOut = null
                     scope.launch {
                         graph.signOut()
-                        SyncWork.stop(context)
+                        // The subscriptions still sync without the account.
+                        if (!graph.wantsSync()) SyncWork.stop(context)
                     }
                 }, onDismiss = { signingOut = null })
             }
@@ -577,6 +630,15 @@ private suspend fun shareEvent(context: android.content.Context, title: String, 
         .putExtra(android.content.Intent.EXTRA_STREAM, uri)
         .putExtra(android.content.Intent.EXTRA_SUBJECT, title)
         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(android.content.Intent.createChooser(send, "Share"))
+}
+
+/** An event as plain text through Android's share sheet, for a chat ([Format.shareText]). */
+private fun shareText(context: android.content.Context, title: String, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+        .putExtra(android.content.Intent.EXTRA_SUBJECT, title)
     context.startActivity(android.content.Intent.createChooser(send, "Share"))
 }
 

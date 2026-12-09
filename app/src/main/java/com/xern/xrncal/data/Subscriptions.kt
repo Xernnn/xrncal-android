@@ -1,0 +1,165 @@
+package com.xern.xrncal.data
+
+import com.xern.xrncal.domain.Feeds
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/**
+ * A feed that couldn't be fetched: [status] is the HTTP answer, 0 when it couldn't be reached (then
+ * it is tried again at the next sync; an answer waits until it is due again). [message] is the
+ * line Accounts shows. The link itself is never in it: a private feed's address is its password.
+ */
+class FeedFailure(val status: Int, message: String) : IOException(message)
+
+/** Fetches a feed's text; [OkFeeds] over HTTP, a map in the tests. Throws [FeedFailure]. */
+fun interface FeedClient {
+    fun get(url: String): String
+}
+
+/** A feed over OkHttp: https only, never redirected to http, at most [Feeds.MAX_BYTES], and a calendar or refused. */
+class OkFeeds(client: OkHttpClient? = null) : FeedClient {
+    private val http = client ?: OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
+        .followSslRedirects(false)
+        .build()
+
+    override fun get(url: String): String {
+        val req = Request.Builder().url(url).header("Accept", "text/calendar, */*;q=0.5").build()
+        val reply = try {
+            http.newCall(req).execute()
+        } catch (e: IOException) {
+            throw FeedFailure(0, "Not reachable")
+        }
+        reply.use { r ->
+            if (!r.isSuccessful) throw FeedFailure(r.code, "Answered ${r.code}")
+            val body = r.body ?: throw FeedFailure(r.code, NOT_CALENDAR)
+            if (body.contentLength() > Feeds.MAX_BYTES) throw FeedFailure(r.code, TOO_LARGE)
+            val text = try {
+                val source = body.source()
+                // Read under the cap: the feed's server is anyone's.
+                if (source.request(Feeds.MAX_BYTES + 1L)) throw FeedFailure(r.code, TOO_LARGE)
+                source.buffer.readString(body.contentType()?.charset() ?: Charsets.UTF_8)
+            } catch (e: FeedFailure) {
+                throw e
+            } catch (e: IOException) {
+                throw FeedFailure(0, "Not reachable")
+            }
+            if (!text.contains("BEGIN:VCALENDAR", ignoreCase = true)) throw FeedFailure(r.code, NOT_CALENDAR)
+            return text
+        }
+    }
+
+    companion object {
+        const val NOT_CALENDAR = "Not a calendar"
+        const val TOO_LARGE = "Too large"
+    }
+}
+
+/** A subscription as Accounts lists it. */
+data class Subscription(val id: String, val name: String, val color: Int, val host: String, val refreshedAt: Long, val error: String?)
+
+/**
+ * The calendars subscribed to by link (docs/spec.md, "Subscriptions"), as the laptop has them: each
+ * a read-only calendar, fetched when added, then again every six hours with the sync (or at once
+ * on Sync now), its events replaced by the feed's whole calendar each time it changed.
+ */
+class Subscriptions(
+    private val store: CalendarStore,
+    private val zone: () -> ZoneId,
+    private val clock: () -> Instant,
+    private val client: FeedClient = OkFeeds(),
+    private val io: CoroutineContext = Dispatchers.IO,
+) {
+    suspend fun list(): List<Subscription> = store.calendars().filter { it.feed }.map {
+        Subscription(it.id, it.name, it.color, Feeds.host(it.feedUrl.orEmpty()), it.refreshedAt, it.lastError)
+    }
+
+    suspend fun any(): Boolean = store.calendars().any { it.feed }
+
+    /**
+     * Subscribes to [link] (`webcal://`, `https://` or an address without one), named [name] or
+     * the feed's own name or its host. The feed is fetched and read before anything is made, so a
+     * wrong link is refused with the reason rather than leaving an empty calendar. Returns the
+     * calendar's id; throws [FeedFailure] or IllegalArgumentException with the line to show.
+     */
+    suspend fun add(link: String, name: String = ""): String {
+        val url = Feeds.normalise(link)
+        val text = withContext(io) { client.get(url) }
+        val id = "feed:" + UUID.randomUUID()
+        val entries = Feeds.entries(text, id, zone()) ?: throw FeedFailure(200, OkFeeds.NOT_CALENDAR)
+        val now = clock().toEpochMilli()
+        val title = name.trim().ifEmpty { Feeds.name(text) ?: Feeds.host(url) }
+        store.putCalendar(CalendarEntity(id, CalendarEntity.FEED, title, Feeds.COLOR, readOnly = true, ctag = Feeds.hash(text), sortKey = "%013d".format(now), feedUrl = url, refreshedAt = now))
+        store.replaceFeed(id, rows(id, entries))
+        return id
+    }
+
+    suspend fun remove(id: String) {
+        if (store.calendar(id)?.feed == true) store.removeCalendar(id)
+    }
+
+    /**
+     * Fetches [id]'s feed again: an unchanged one (the usual case) costs one request and no change
+     * to its events. Returns how many events it now holds when they changed, else 0. A failure is
+     * kept on the calendar for Accounts and thrown; the events stay as they were.
+     */
+    suspend fun refresh(id: String): Int {
+        val cal = store.calendar(id)?.takeIf { it.feed } ?: return 0
+        val url = cal.feedUrl ?: return 0
+        val now = clock().toEpochMilli()
+        try {
+            val text = withContext(io) { client.get(url) }
+            val hash = Feeds.hash(text)
+            if (hash == cal.ctag) {
+                store.calendar(id)?.let { store.putCalendar(it.copy(refreshedAt = now, lastError = null)) }
+                return 0
+            }
+            val entries = Feeds.entries(text, id, zone()) ?: throw FeedFailure(200, OkFeeds.NOT_CALENDAR)
+            // Unsubscribed while it was being fetched: nothing to put back.
+            if (store.calendar(id) == null) return 0
+            store.replaceFeed(id, rows(id, entries))
+            store.calendar(id)?.let { store.putCalendar(it.copy(ctag = hash, refreshedAt = now, lastError = null)) }
+            return entries.size
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FeedFailure) {
+            // An answer (a 404, a page that isn't a calendar) waits until the feed is due again,
+            // so a dead link isn't asked at every sync; one not reached is tried at the next.
+            store.calendar(id)?.let { store.putCalendar(it.copy(refreshedAt = if (e.status == 0) it.refreshedAt else now, lastError = e.message)) }
+            throw e
+        }
+    }
+
+    /**
+     * Fetches the feeds due ([Feeds.REFRESH_MS] after their last fetch), or every one with [all]
+     * (Sync now). One failing doesn't stop the rest. Returns whether any feed's events changed.
+     */
+    suspend fun refreshDue(all: Boolean = false): Boolean {
+        val now = clock().toEpochMilli()
+        var changed = false
+        for (c in store.calendars().filter { it.feed && (all || Feeds.due(it.refreshedAt, now)) }) {
+            try {
+                if (refresh(c.id) > 0) changed = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Kept on the calendar by refresh; shown in Accounts.
+            }
+        }
+        return changed
+    }
+
+    private fun rows(calendarId: String, entries: List<Feeds.Entry>) =
+        entries.map { ResourceEntity.indexed(ResourceEntity(it.id, calendarId, ics = it.ics)) }
+}
