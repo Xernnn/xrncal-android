@@ -38,7 +38,7 @@ object MonthLayout {
      * first, then the day's all-day events, then timed ones by start, each on the first line free
      * across its days. What doesn't fit is counted in [Week.more]: One Calendar shows "+N" beside
      * the day's number, so no line is kept back for it unless [keepLineForMore] (a "+N" drawn on
-     * the last line instead).
+     * the last line instead). [days] is a week, or fewer days (the day view's strip).
      */
     fun week(days: List<LocalDate>, occurrences: List<Occurrence>, lanes: Int, keepLineForMore: Boolean = false): Week {
         val first = days.first()
@@ -51,21 +51,22 @@ object MonthLayout {
                     .thenBy { it.start }
                     .thenBy { it.title },
             )
-        val taken = Array(7) { BooleanArray(items.size + 1) }
+        val n = days.size
+        val taken = Array(n) { BooleanArray(items.size + 1) }
         data class Placed(val o: Occurrence, val from: Int, val to: Int, val lane: Int)
         val placed = items.map { o ->
             val from = maxOf(0, ChronoUnit.DAYS.between(first, o.firstDay).toInt())
-            val to = minOf(6, ChronoUnit.DAYS.between(first, o.lastDay).toInt())
+            val to = minOf(n - 1, ChronoUnit.DAYS.between(first, o.lastDay).toInt())
             var lane = 0
             while ((from..to).any { taken[it][lane] }) lane++
             for (c in from..to) taken[c][lane] = true
             Placed(o, from, to, lane)
         }
-        val total = IntArray(7)
+        val total = IntArray(n)
         placed.forEach { p -> for (c in p.from..p.to) total[c]++ }
-        val limit = IntArray(7) { if (keepLineForMore && total[it] > lanes) maxOf(0, lanes - 1) else lanes }
+        val limit = IntArray(n) { if (keepLineForMore && total[it] > lanes) maxOf(0, lanes - 1) else lanes }
         val bars = mutableListOf<Bar>()
-        val shown = IntArray(7)
+        val shown = IntArray(n)
         for (p in placed) {
             // A bar shows on the days where its line is within that day's limit, in runs.
             var c = p.from
@@ -81,7 +82,7 @@ object MonthLayout {
                 c++
             }
         }
-        return Week(days, bars, (0 until 7).map { total[it] - shown[it] })
+        return Week(days, bars, (0 until n).map { total[it] - shown[it] })
     }
 }
 
@@ -252,12 +253,14 @@ object DayLayout {
         occurrences.filter { it.allDay && !it.firstDay.isAfter(day) && !it.lastDay.isBefore(day) }.sortedWith(compareBy({ it.firstDay }, { it.title }))
 
     /**
-     * The rows of all-day events the area above the hours shows before it scrolls. The owner
-     * asked for all of them, up to ten, then a scroll as on the laptop: the week used to keep
-     * three lines and count the rest as "+N", and the day stacked every one, so a busy day pushed
-     * the hours off the screen.
+     * The lines of all-day events the strip above the hours shows while it is shut. The owner's
+     * days with many all-day events (holidays, trips, deadlines) pushed the hours down: up to
+     * 1.4.0 the strip grew to ten lines before it scrolled, 250 dp of a 700 dp grid.
      */
-    const val ALL_DAY_ROWS = 10
+    const val COLLAPSED_ROWS = 3
+
+    /** The lines the strip shows once opened, before the rest scroll within it (about a quarter of the owner's grid). */
+    const val OPEN_ROWS = 8
 
     /** The all-day area over [rows] rows of chips: [shown] of them on screen, and whether the rest [scrolls]. */
     data class AllDayArea(val rows: Int, val shown: Int, val scrolls: Boolean) {
@@ -273,8 +276,50 @@ object DayLayout {
         private fun span(n: Int, lane: Float, gap: Float) = if (n == 0) 0f else n * lane + (n - 1) * gap
     }
 
-    /** The area for [rows] rows: every one up to [ALL_DAY_ROWS], the rest to scroll to. */
-    fun allDayArea(rows: Int): AllDayArea = AllDayArea(rows, minOf(rows, ALL_DAY_ROWS), rows > ALL_DAY_ROWS)
+    /**
+     * The all-day strip as drawn: its [bars], per day the events left out for a "+N" on the
+     * strip's last line ([more]), its [area], and whether it [folds]: it has more lines than
+     * [COLLAPSED_ROWS], so a tap opens or shuts it.
+     */
+    data class AllDayStrip(val bars: List<MonthLayout.Bar>, val more: List<Int>, val area: AllDayArea, val folds: Boolean) {
+        /** The line a day's "+N" stands on. */
+        val moreLane: Int get() = COLLAPSED_ROWS - 1
+    }
+
+    /**
+     * The strip over [days] (a week, or the day view's one day). Up to [COLLAPSED_ROWS] lines it
+     * shows them all. More, and shut: each event keeps the line it has when open, but a day with
+     * an event below the third line shows its first two and "+N" on the third (N: its events left
+     * out), as Google Calendar's phone app and One Calendar's month cells do; [open]: every line,
+     * up to [OPEN_ROWS] on screen and the rest scrolled to, as the laptop's strip (ten lines there).
+     */
+    fun allDayStrip(days: List<LocalDate>, occurrences: List<Occurrence>, open: Boolean): AllDayStrip {
+        val full = allDayWeek(days, occurrences)
+        val rows = rows(full)
+        if (rows <= COLLAPSED_ROWS) return AllDayStrip(full.bars, full.more, AllDayArea(rows, rows, false), folds = false)
+        if (open) return AllDayStrip(full.bars, full.more, AllDayArea(rows, minOf(rows, OPEN_ROWS), rows > OPEN_ROWS), folds = true)
+        val n = days.size
+        val crowded = BooleanArray(n) { c -> full.bars.any { it.lane >= COLLAPSED_ROWS && c in it.from..it.to } }
+        val limit = IntArray(n) { if (crowded[it]) COLLAPSED_ROWS - 1 else COLLAPSED_ROWS }
+        val bars = mutableListOf<MonthLayout.Bar>()
+        val more = IntArray(n)
+        for (b in full.bars) {
+            for (c in b.from..b.to) if (b.lane >= limit[c]) more[c]++
+            // Shown in runs over the days where its line is within the day's limit.
+            var c = b.from
+            while (c <= b.to) {
+                if (b.lane >= limit[c]) {
+                    c++
+                    continue
+                }
+                val runStart = c
+                while (c + 1 <= b.to && b.lane < limit[c + 1]) c++
+                bars += b.copy(from = runStart, to = c, continuesBefore = b.continuesBefore || runStart > b.from, continuesAfter = b.continuesAfter || c < b.to)
+                c++
+            }
+        }
+        return AllDayStrip(bars, more.toList(), AllDayArea(COLLAPSED_ROWS, COLLAPSED_ROWS, false), folds = true)
+    }
 
     /**
      * The week's all-day events as bars across the days they cover, each on the first line free

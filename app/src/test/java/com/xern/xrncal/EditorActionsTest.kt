@@ -165,4 +165,14 @@ class EditorActionsTest {
         events.update(second, one.draft(), Scope.THIS)
         assertEquals(listOf("Standup (new room)", "Standup (moved)", "Standup (new room)", "Standup (new room)"), events.occurrences(LocalDate.parse("2026-11-01"), LocalDate.parse("2027-01-31")).filter { it.calendarId == "cal" }.map { it.title })
     }
+
+    @Test
+    fun theLastFridayFollowsTheStartMovedInTheEditor() {
+        val start = EventDraft("Review", false, LocalDate.parse("2026-12-25"), LocalTime.parse("09:00"), LocalDate.parse("2026-12-25"), LocalTime.parse("10:00"), zone, rrule = "FREQ=MONTHLY;BYDAY=-1FR")
+        val state = EditorState(start, "cal")
+        state.moveStart(LocalDate.parse("2026-12-11"), LocalTime.parse("09:00"))
+        assertEquals("FREQ=MONTHLY;BYDAY=2FR", state.rule)
+        state.moveStart(LocalDate.parse("2027-01-29"), LocalTime.parse("09:00"))
+        assertEquals("FREQ=MONTHLY;BYDAY=-1FR", state.rule)
+    }
 }

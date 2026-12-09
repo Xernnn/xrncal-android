@@ -223,6 +223,26 @@ fun WeekPreview() = Themed(dark = true) {
 // The lunar days people keep, in view: mùng 1 of the 11th month is Wednesday 9 December 2026,
 // rằm of the 10th Monday 23 November (the Week above), rằm of the 11th Wednesday 23 December.
 
+/**
+ * Lunch held and dragged from Wednesday 12:00 to Thursday: the ghost at 10:00, where a release
+ * would drop it, the block faded where it was. The hours from midnight, so the finger's place
+ * doesn't hang on how far the preview's grid can scroll.
+ */
+@Preview(name = "Week, dragging", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekDragPreview() = Themed(dark = true) {
+    val week = (0L until 7L).map { LocalDate.of(2026, 11, 23).plusDays(it) }
+    val lunch = EVENTS.first { it.title == "Lunch with Sam" }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val col = (400f - 30f) / 7f
+    // Held 10 dp below its top, the finger over Thursday at 10:10.
+    val lift = Lift(lunch, 2, lunch.firstDay, 12 * 60, 60, 11f * density, androidx.compose.ui.geometry.Offset(3.5f * col * density, (10 * 40f + 11f) * density))
+    Column(Modifier.fillMaxSize()) {
+        Bar("November", "week 48")
+        TimeGridPage(week, between(week.first(), week.last()), look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(0), 40.dp, onDrop = {}, lifted = lift)
+    }
+}
+
 @Preview(name = "Week, mùng 1", widthDp = 400, heightDp = 860)
 @Composable
 fun WeekMoonPreview() = Themed(dark = true) {
@@ -275,11 +295,11 @@ private val BUSY_DAY: List<Occurrence> by lazy {
 }
 
 @Composable
-private fun AllDayWeek(extra: List<Occurrence>) = Themed(dark = true) {
+private fun AllDayWeek(extra: List<Occurrence>, open: Boolean = false) = Themed(dark = true) {
     val week = (0L until 7L).map { LocalDate.of(2026, 11, 23).plusDays(it) }
     Column(Modifier.fillMaxSize()) {
         Bar("November", "week 48")
-        TimeGridPage(week, between(week.first(), week.last()) + extra, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp)
+        TimeGridPage(week, between(week.first(), week.last()) + extra, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp, allDayOpen = open)
     }
 }
 
@@ -287,19 +307,30 @@ private fun AllDayWeek(extra: List<Occurrence>) = Themed(dark = true) {
 @Composable
 fun WeekBusyAllDayPreview() = AllDayWeek(BUSY_DAY + allDay("Hội chợ (made up)", "family", "2026-11-24", "2026-11-26"))
 
+@Preview(name = "Week, twelve all-day, opened", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekBusyAllDayOpenPreview() = AllDayWeek(BUSY_DAY + allDay("Hội chợ (made up)", "family", "2026-11-24", "2026-11-26"), open = true)
+
 @Preview(name = "Week, three all-day", widthDp = 400, heightDp = 860)
 @Composable
 fun WeekThreeAllDayPreview() = AllDayWeek(BUSY_DAY.take(3))
 
-@Preview(name = "Day, twelve all-day", widthDp = 400, heightDp = 860)
 @Composable
-fun DayBusyAllDayPreview() = Themed(dark = true) {
+private fun AllDayDay(open: Boolean) = Themed(dark = true) {
     val day = LocalDate.of(2026, 11, 25)
     Column(Modifier.fillMaxSize()) {
         Bar("Wednesday 25", "November")
-        TimeGridPage(listOf(day), between(day, day) + BUSY_DAY, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp)
+        TimeGridPage(listOf(day), between(day, day) + BUSY_DAY, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(840), 40.dp, allDayOpen = open)
     }
 }
+
+@Preview(name = "Day, twelve all-day", widthDp = 400, heightDp = 860)
+@Composable
+fun DayBusyAllDayPreview() = AllDayDay(open = false)
+
+@Preview(name = "Day, twelve all-day, opened", widthDp = 400, heightDp = 860)
+@Composable
+fun DayBusyAllDayOpenPreview() = AllDayDay(open = true)
 
 @Preview(name = "Editor, conflict", widthDp = 400, heightDp = 860)
 @Composable

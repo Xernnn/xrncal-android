@@ -56,6 +56,17 @@ class ReminderPlanTest {
     }
 
     @Test
+    fun aHiddenCalendarsRemindersStillRing() = runBlocking {
+        // As One Calendar: hiding a calendar from the views (the filter) doesn't silence it.
+        event("Dentist", "2026-11-24", "10:00", "11:00", listOf(EventReminder(30)))
+        store.putCalendar(CalendarEntity("cal", CalendarEntity.LOCAL, "Phone", 0, shown = false))
+        assertEquals(emptyList<Any>(), events.occurrences(LocalDate.parse("2026-11-24"), LocalDate.parse("2026-11-24")))
+        assertEquals(at("2026-11-24T09:30").toEpochMilli(), planner.rearm())
+        now = at("2026-11-24T09:30")
+        assertEquals(listOf("Dentist"), planner.ringing().map { it.occurrence.title })
+    }
+
+    @Test
     fun anEventWithoutAlarmsNeverRingsWhateverTheDefaults() = runBlocking {
         settings = settings.copy(timedReminder = 10, allDayReminder = 900)
         event("No alarm", "2026-11-24", "12:00", "13:00", null)

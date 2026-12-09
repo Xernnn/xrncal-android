@@ -136,7 +136,15 @@ object Edits {
                 val stored = ev.rrule
                 // The days the rule names move with its start, unless the editor named others (the
                 // laptop's ruleFollowingStart): a weekly Tuesday moved to a Wednesday is Wednesdays.
-                var rule = draft.rrule?.let { r -> if (stored != null && RepeatRules.namedDays(r) == RepeatRules.namedDays(stored)) RepeatRules.forMovedStart(r, from, draft.startDate) else r }
+                // A monthly "fourth / last Friday" names the series' first date, so it follows where that goes.
+                val seriesDay = ev.start!!.let { s0 -> if (s0.isDate) s0.date else Zones.localOf(ev.startInstant!!, ev.rules).toLocalDate() }
+                var rule = draft.rrule?.let { r ->
+                    if (stored != null && RepeatRules.namedDays(r) == RepeatRules.namedDays(stored)) {
+                        if (RepeatRules.isMonthlyWeekday(r)) RepeatRules.forMovedStart(r, seriesDay, seriesDay.plusDays(days)) else RepeatRules.forMovedStart(r, from, draft.startDate)
+                    } else {
+                        r
+                    }
+                }
                 // Its deleted and changed dates move as far as its dates do: not at all for every
                 // weekday started a day later.
                 retimeSeries(res, ev, if (stored != null && rule != null) RepeatRules.datesShift(stored, rule, from, draft.startDate) else days, draft)

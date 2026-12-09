@@ -116,13 +116,16 @@ fun App(graph: Graph) {
     val hourHeight = settings.hourSize.dp.dp
     val stack = remember { mutableStateListOf<Screen>() }
     var view by rememberSaveable { mutableStateOf(settings.defaultView) }
+    // The week and day views' all-day strip: shut at three lines, or opened by a tap (kept while paging).
+    var allDayOpen by rememberSaveable { mutableStateOf(false) }
     val anchorState = remember { Anchor(today) }
     var anchor by anchorState::date
     var popup by remember { mutableStateOf<LocalDate?>(null) }
     // The month picker (Jump), open while not null: the month on screen when it was opened.
     var jumping by remember { mutableStateOf<YearMonth?>(null) }
     var asking by remember { mutableStateOf<Pair<String, (Scope) -> Unit>?>(null) }
-    var undo by remember { mutableStateOf<EventRepository.Undo?>(null) }
+    // "Deleted" or "Moved", with what Undo puts back.
+    var undo by remember { mutableStateOf<Pair<String, EventRepository.Undo>?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val writable = writableOf(calendars)
     val defaults = Reminders.Defaults(settings.timedReminder, settings.allDayReminder)
@@ -144,6 +147,26 @@ fun App(graph: Graph) {
         }
         val problem = if (holiday) null else graph.events.resource(o.resourceId)?.problem
         return Screen.Edit(EditorState(draft, o.calendarId), o, locked = holiday || o.calendarId in look.readOnly, problem = problem)
+    }
+
+    /**
+     * A held and dragged event dropped: saved through the editor's path (one date of a series, that
+     * one and those after it, or all, asked as the editor asks), then "Moved" with Undo.
+     */
+    fun drop(d: Drop) {
+        val o = d.occurrence
+        fun move(s: Scope) {
+            asking = null
+            scope.launch {
+                graph.events.move(o, s) { draft ->
+                    when (d) {
+                        is Drop.Timed -> com.xern.xrncal.domain.Moves.timed(draft, o, zone, d.fromDay, d.fromMinute, d.toDay, d.toMinute)
+                        is Drop.AllDay -> com.xern.xrncal.domain.Moves.allDay(draft, d.days)
+                    }
+                }?.let { undo = "Moved" to it }
+            }
+        }
+        if (o.recurring) asking = "Move" to ::move else move(Scope.ALL)
     }
 
     fun open(o: Occurrence) {
@@ -319,7 +342,7 @@ fun App(graph: Graph) {
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
                                 val d0 = weeks.plusWeeks((page - Pages.WEEKS).toLong())
                                 val week = (0L until 7L).map { d0.plusDays(it) }
-                                TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart)
+                                TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop)
                             }
                         }
                         View.YEAR -> {
@@ -348,7 +371,7 @@ fun App(graph: Graph) {
                             val scroll = rememberDayStartScroll(with(density) { (hourHeight * settings.dayStart).roundToPx() })
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
                                 val d = days.plusDays((page - Pages.DAYS).toLong())
-                                TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart)
+                                TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop)
                             }
                         }
                     }
@@ -419,7 +442,7 @@ fun App(graph: Graph) {
                         fun delete(s: Scope) {
                             asking = null
                             scope.launch {
-                                undo = graph.events.delete(o, s)
+                                undo = graph.events.delete(o, s)?.let { "Deleted" to it }
                                 close()
                             }
                         }
@@ -552,18 +575,19 @@ fun App(graph: Graph) {
 
     asking?.let { (what, go) -> ScopeDialog(what, { go(Scope.THIS) }, { go(Scope.FOLLOWING) }, { go(Scope.ALL) }, { asking = null }) }
 
-    // "Deleted" with Undo for a few seconds, as the laptop does.
-    undo?.let { u ->
-        LaunchedEffect(u) {
+    // "Deleted" or "Moved" with Undo for a few seconds, as the laptop does.
+    undo?.let { shown ->
+        val (label, u) = shown
+        LaunchedEffect(shown) {
             delay(UNDO_MS)
-            if (undo === u) undo = null
+            if (undo === shown) undo = null
         }
         Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             Row(
                 Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(ink.sheet).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Deleted", style = type(15, color = ink.text), modifier = Modifier.weight(1f))
+                Text(label, style = type(15, color = ink.text), modifier = Modifier.weight(1f))
                 TextButton(onClick = {
                     undo = null
                     scope.launch { graph.events.undo(u) }

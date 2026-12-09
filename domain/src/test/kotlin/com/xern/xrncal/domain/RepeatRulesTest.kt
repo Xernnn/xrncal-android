@@ -86,10 +86,30 @@ class RepeatRulesTest {
         val fifth = LocalDate.parse("2026-12-29")
         assertEquals(listOf(RepeatRules.MonthlyOn.DATE, RepeatRules.MonthlyOn.LAST_WEEKDAY), RepeatRules.monthlyChoices(fifth))
         assertEquals(RepeatRules.MonthlyOn.LAST_WEEKDAY, RepeatRules.monthlyOn(Repeat(Frequency.MONTHLY, monthlyByWeekday = true), fifth))
-        // A "last" rule read for a start outside the last week stays choosable.
-        val read = RepeatRules.parse("FREQ=MONTHLY;BYDAY=-1FR", third)!!
-        assertEquals(RepeatRules.MonthlyOn.entries, RepeatRules.monthlyChoices(third, read))
-        assertEquals(RepeatRules.MonthlyOn.LAST_WEEKDAY, RepeatRules.monthlyOn(read, third))
+        // A "last" rule under a start outside the last week doesn't hold its own start: Custom, as on the laptop.
+        assertNull(RepeatRules.parse("FREQ=MONTHLY;BYDAY=-1FR", third))
+        assertEquals("Custom", RepeatRules.describe("FREQ=MONTHLY;BYDAY=-1FR", third))
+    }
+
+    @Test
+    fun aMonthlyWeekdayFollowsAMovedStartAsTheLaptopKeepsItsKind() {
+        val last = "FREQ=MONTHLY;BYDAY=-1FR;UNTIL=20270730T225959Z"
+        // The last Friday (25 Dec) moved to the 11th: the second Friday. It used to stay -1FR, a
+        // DTSTART its own rule skips and other programs show as an extra date.
+        assertEquals("FREQ=MONTHLY;BYDAY=2FR;UNTIL=20270730T225959Z", RepeatRules.monthlyWeekdayFor(last, LocalDate.parse("2026-12-25"), LocalDate.parse("2026-12-11")))
+        // To another month's last week, it stays the last.
+        assertEquals(last, RepeatRules.monthlyWeekdayFor(last, LocalDate.parse("2026-12-25"), LocalDate.parse("2027-01-29")))
+        // To a Thursday: that Thursday's place.
+        assertEquals("FREQ=MONTHLY;BYDAY=4TH;UNTIL=20270730T225959Z", RepeatRules.monthlyWeekdayFor(last, LocalDate.parse("2026-12-25"), LocalDate.parse("2026-12-24")))
+        // The fourth moved to a fifth is the last; to a first, the first.
+        assertEquals("FREQ=MONTHLY;BYDAY=-1TU", RepeatRules.monthlyWeekdayFor("FREQ=MONTHLY;BYDAY=4TU", LocalDate.parse("2026-12-22"), LocalDate.parse("2026-12-29")))
+        assertEquals("FREQ=MONTHLY;BYDAY=1FR", RepeatRules.monthlyWeekdayFor("FREQ=MONTHLY;BYDAY=4FR", LocalDate.parse("2026-12-25"), LocalDate.parse("2027-01-01")))
+        // Rules that aren't the start's weekday by its place are left alone.
+        assertEquals("FREQ=MONTHLY;BYDAY=2TU", RepeatRules.monthlyWeekdayFor("FREQ=MONTHLY;BYDAY=2TU", LocalDate.parse("2026-12-25"), LocalDate.parse("2026-12-11")))
+        assertEquals("FREQ=MONTHLY;BYDAY=2TU,4TU", RepeatRules.monthlyWeekdayFor("FREQ=MONTHLY;BYDAY=2TU,4TU", LocalDate.parse("2026-12-08"), LocalDate.parse("2026-12-15")))
+        assertEquals("FREQ=MONTHLY", RepeatRules.monthlyWeekdayFor("FREQ=MONTHLY", LocalDate.parse("2026-12-25"), LocalDate.parse("2026-12-11")))
+        // And a whole series moved takes it the same way.
+        assertEquals("FREQ=MONTHLY;BYDAY=2FR", RepeatRules.forMovedStart("FREQ=MONTHLY;BYDAY=-1FR", LocalDate.parse("2026-12-25"), LocalDate.parse("2026-12-11")))
     }
 
     @Test
