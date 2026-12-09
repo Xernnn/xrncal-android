@@ -80,13 +80,49 @@ object RepeatRules {
      * The repeat form's monthly choices for a series starting on [start], as Google Calendar
      * offers them: the date, then the nth weekday ("the fourth Friday") while every month has one
      * (the first to the fourth), and "the last Friday" when the start is in the month's last seven
-     * days, so a fourth Friday that is also the last offers both. [current] keeps a "last" rule
-     * read for a start outside the last week choosable.
+     * days, so a fourth Friday that is also the last offers both. A start outside the last week
+     * has no "last": its own date isn't one of that rule's (see [monthlyWeekdayFor]).
      */
-    fun monthlyChoices(start: LocalDate, current: Repeat? = null): List<MonthlyOn> = buildList {
+    fun monthlyChoices(start: LocalDate): List<MonthlyOn> = buildList {
         add(MonthlyOn.DATE)
         if (nth(start) <= 4) add(MonthlyOn.NTH_WEEKDAY)
-        if (start.plusWeeks(1).month != start.month || current?.lastWeekday == true) add(MonthlyOn.LAST_WEEKDAY)
+        if (inLastWeek(start)) add(MonthlyOn.LAST_WEEKDAY)
+    }
+
+    private fun inLastWeek(d: LocalDate) = d.plusWeeks(1).month != d.month
+
+    private val MONTHLY_WEEKDAY = Regex("^([+-]?\\d)(MO|TU|WE|TH|FR|SA|SU)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * A monthly rule on its start's weekday ("the fourth Friday", BYDAY=4FR, or "the last", -1FR)
+     * once the start moves from [from] to [to], as the laptop's repeatPresetFor keeps its kind:
+     * the nth of the new start's weekday, "the last" while the new start is in its month's last
+     * week, and a fifth written as the last. Left as it was, "the last Friday" of a series moved
+     * from 25 to 11 December kept BYDAY=-1FR under DTSTART 11 December: both apps skip that
+     * date, other programs (counting DTSTART, RFC 5545 3.8.5.3) show it as an extra one, and the
+     * editor opened it as Custom. Any other rule is returned as it is.
+     */
+    /** Whether [rule] is monthly on one weekday by its place in the month (BYDAY=4FR, -1FR) and nothing else. */
+    fun isMonthlyWeekday(rule: String): Boolean {
+        val parts = partsOf(rule)
+        return parts["FREQ"] == "MONTHLY" && parts.keys.none { it in setOf("BYMONTHDAY", "BYMONTH", "BYSETPOS", "BYYEARDAY", "BYWEEKNO") } &&
+            parts["BYDAY"]?.let { MONTHLY_WEEKDAY.matches(it) } == true
+    }
+
+    fun monthlyWeekdayFor(rule: String, from: LocalDate, to: LocalDate): String {
+        if (from == to) return rule
+        val parts = rule.split(';')
+        val keys = parts.map { it.substringBefore('=').uppercase() }
+        if (parts.firstOrNull { it.startsWith("FREQ=", true) }?.substringAfter('=')?.uppercase() != "MONTHLY") return rule
+        if (keys.any { it in setOf("BYMONTHDAY", "BYMONTH", "BYSETPOS", "BYYEARDAY", "BYWEEKNO") }) return rule
+        val i = keys.indexOf("BYDAY").takeIf { it >= 0 } ?: return rule
+        val m = MONTHLY_WEEKDAY.matchEntire(parts[i].substringAfter('=')) ?: return rule
+        val ordinal = m.groupValues[1].toInt()
+        if (m.groupValues[2].uppercase() != code(from.dayOfWeek)) return rule
+        val last = ordinal == -1 && inLastWeek(from)
+        if (!last && ordinal != nth(from)) return rule
+        val next = (if (last && inLastWeek(to) || nth(to) == 5) "-1" else nth(to).toString()) + code(to.dayOfWeek)
+        return parts.toMutableList().also { it[i] = "BYDAY=$next" }.joinToString(";")
     }
 
     /** Which of [monthlyChoices] a monthly [r] is: a fifth weekday is written as the last (see [rule]). */
@@ -141,7 +177,8 @@ object RepeatRules {
      * A series' rule once its first date moves from [from] to [to] (the laptop's ruleForMovedStart):
      * the days that named the old start move with it. A weekly rule's weekdays turn round by as many
      * days as the start moved (unless the new day is one of them: every weekday stays every
-     * weekday), a monthly rule's numbered days shift by as many, a yearly date becomes the new one.
+     * weekday), a monthly rule's numbered days shift by as many, its "nth or last weekday" follows
+     * the new start ([monthlyWeekdayFor]), a yearly date becomes the new one.
      * A rule that doesn't name the old start's day is left as it is.
      */
     fun forMovedStart(rule: String, from: LocalDate, to: LocalDate): String {
@@ -163,6 +200,8 @@ object RepeatRules {
             if (-1 !in named && (from.dayOfWeek.value - 1) in named && (to.dayOfWeek.value - 1) !in named) {
                 set("BYDAY", named.joinToString(",") { DAY_CODES[((it + days) % 7 + 7) % 7] })
             }
+        } else if (freq == "MONTHLY" && pickers == listOf("BYDAY")) {
+            return monthlyWeekdayFor(rule, from, to)
         } else if (freq == "MONTHLY" && pickers.isEmpty()) {
             val named = list("BYMONTHDAY").map { it.toIntOrNull() ?: return rule }
             if (from.dayOfMonth in named) {
@@ -293,6 +332,8 @@ object RepeatRules {
                         val nth = m.groupValues[1].toInt()
                         if (code(start.dayOfWeek) != m.groupValues[2]) return null
                         if (nth != (start.dayOfMonth - 1) / 7 + 1 && nth != -1) return null
+                        // "The last" from a start outside the last week doesn't hold its own start: Custom, as on the laptop.
+                        if (nth == -1 && !inLastWeek(start)) return null
                         Repeat(freq, interval, monthlyByWeekday = true, end = end, lastWeekday = nth == -1)
                     }
                     byMonthDay != null -> if (byMonthDay.toIntOrNull() == start.dayOfMonth) Repeat(freq, interval, end = end) else null

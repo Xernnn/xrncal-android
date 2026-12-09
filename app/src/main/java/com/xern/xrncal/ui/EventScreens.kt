@@ -233,6 +233,8 @@ class EditorState(draft: EventDraft, calendarId: String) {
         val before = java.time.LocalDateTime.of(startDate, startTime)
         val after = java.time.LocalDateTime.of(date, time)
         val length = Duration.between(before, java.time.LocalDateTime.of(endDate, endTime))
+        // "The last Friday" or "the fourth" follows the start, as on the laptop.
+        rule = rule?.let { RepeatRules.monthlyWeekdayFor(it, startDate, date) }
         startDate = date
         startTime = time
         val end = after.plus(if (length.isNegative) Duration.ZERO else length)
