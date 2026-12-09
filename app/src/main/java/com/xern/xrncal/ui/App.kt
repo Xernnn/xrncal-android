@@ -116,6 +116,8 @@ fun App(graph: Graph) {
     val hourHeight = settings.hourSize.dp.dp
     val stack = remember { mutableStateListOf<Screen>() }
     var view by rememberSaveable { mutableStateOf(settings.defaultView) }
+    // The week and day views' all-day strip: shut at three lines, or opened by a tap (kept while paging).
+    var allDayOpen by rememberSaveable { mutableStateOf(false) }
     val anchorState = remember { Anchor(today) }
     var anchor by anchorState::date
     var popup by remember { mutableStateOf<LocalDate?>(null) }
@@ -319,7 +321,7 @@ fun App(graph: Graph) {
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
                                 val d0 = weeks.plusWeeks((page - Pages.WEEKS).toLong())
                                 val week = (0L until 7L).map { d0.plusDays(it) }
-                                TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart)
+                                TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it })
                             }
                         }
                         View.YEAR -> {
@@ -348,7 +350,7 @@ fun App(graph: Graph) {
                             val scroll = rememberDayStartScroll(with(density) { (hourHeight * settings.dayStart).roundToPx() })
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
                                 val d = days.plusDays((page - Pages.DAYS).toLong())
-                                TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart)
+                                TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it })
                             }
                         }
                     }

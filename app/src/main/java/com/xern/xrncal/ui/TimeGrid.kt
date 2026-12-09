@@ -22,7 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,6 +94,8 @@ fun TimeGridPage(
     scroll: ScrollState = rememberScrollState(),
     hourHeight: Dp = 40.dp,
     dayStart: Int = 0,
+    allDayOpen: Boolean = false,
+    onAllDayOpen: (Boolean) -> Unit = {},
 ) {
     val ink = LocalInk.current
     Column(Modifier.fillMaxSize().background(ink.page)) {
@@ -116,7 +122,7 @@ fun TimeGridPage(
                 }
             }
         }
-        AllDayRow(days, occurrences, look, onEvent)
+        AllDayRow(days, occurrences, look, allDayOpen, onAllDayOpen, onEvent)
         HorizontalDivider(color = ink.line)
         // The hours. One Calendar leaves blank below the last hour when the day's start to midnight
         // is shorter than the screen, so that the grid can open at the start (08:00) on any phone.
@@ -245,36 +251,51 @@ private fun DayLunar(d: LocalDate, style: androidx.compose.ui.text.TextStyle) {
 
 /**
  * All-day events and spans: bars across the days they cover (the week), or one under another (a
- * day). Every one shows in full, the area as tall as its rows up to ten; more scroll within it
- * (DayLayout.allDayArea).
+ * day). Shut, the strip is three lines at most, a crowded day's third saying "+N"; a tap on the
+ * strip, or on its arrow in the hours' column, opens it to every line, eight on screen and the rest
+ * scrolled within it, and shuts it again (DayLayout.allDayStrip).
  */
 @Composable
-private fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, look: Look, onEvent: (Occurrence) -> Unit) {
+private fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, look: Look, open: Boolean, onOpen: (Boolean) -> Unit, onEvent: (Occurrence) -> Unit) {
+    val ink = LocalInk.current
     val scroll = rememberScrollState()
     val allDay = occurrences.filter { it.allDay }
         .filter { o -> days.any { !o.firstDay.isAfter(it) && !o.lastDay.isBefore(it) } }
     if (allDay.isEmpty()) return
-    if (days.size == 1) {
-        val list = DayLayout.allDay(days.single(), allDay)
-        val area = DayLayout.allDayArea(list.size)
-        Column(
-            Modifier.fillMaxWidth().padding(start = GUTTER, end = 8.dp, top = 4.dp, bottom = 4.dp)
-                .height(area.height(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp).verticalScroll(scroll),
-            verticalArrangement = Arrangement.spacedBy(ALL_DAY_GAP),
-        ) {
-            for (o in list) AllDayChip(o, look, onEvent, Modifier.fillMaxWidth())
+    val strip = DayLayout.allDayStrip(days, allDay, open)
+    val single = days.size == 1
+    val height = strip.area.height(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp
+    Row(
+        Modifier.fillMaxWidth()
+            .then(if (strip.folds) Modifier.clickable(onClickLabel = if (open) "Fewer" else "More") { onOpen(!open) } else Modifier)
+            .padding(top = if (single) 4.dp else 3.dp, bottom = if (single) 4.dp else 3.dp, end = if (single) 8.dp else 0.dp),
+    ) {
+        Box(Modifier.width(GUTTER).height(height), contentAlignment = Alignment.BottomCenter) {
+            if (strip.folds) {
+                Icon(
+                    if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (open) "Fewer all-day events" else "More all-day events",
+                    tint = ink.muted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
-        return
-    }
-    val week = DayLayout.allDayWeek(days, allDay)
-    val area = DayLayout.allDayArea(DayLayout.rows(week))
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Spacer(Modifier.width(GUTTER))
-        BoxWithConstraints(Modifier.weight(1f).height(area.height(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp)) {
+        BoxWithConstraints(Modifier.weight(1f).height(height)) {
             val col = maxWidth / days.size
-            Box(Modifier.fillMaxWidth().verticalScroll(scroll).height(area.contentHeight(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp)) {
-                for (b in week.bars) {
+            Box(Modifier.fillMaxWidth().verticalScroll(scroll).height(strip.area.contentHeight(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp)) {
+                for (b in strip.bars) {
                     AllDayChip(b.occurrence, look, onEvent, Modifier.offset(x = col * b.from + 1.dp, y = (ALL_DAY_LANE + ALL_DAY_GAP) * b.lane).width(col * (b.to - b.from + 1) - 2.dp))
+                }
+                strip.more.forEachIndexed { c, n ->
+                    if (n > 0) {
+                        Box(
+                            Modifier.offset(x = col * c + 1.dp, y = (ALL_DAY_LANE + ALL_DAY_GAP) * strip.moreLane).width(col - 2.dp).height(ALL_DAY_LANE)
+                                .clip(RoundedCornerShape(3.dp)).clickable(onClickLabel = "More") { onOpen(true) }.padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text("+$n", style = type(11, FontWeight.SemiBold, ink.muted), maxLines = 1)
+                        }
+                    }
                 }
             }
         }
