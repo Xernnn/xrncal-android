@@ -95,6 +95,8 @@ class Graph(
     private val keepChannels: (List<Pair<String, String>>) -> Unit = {},
     /** Fetches subscribed calendars' feeds. */
     feedClient: com.xern.xrncal.data.FeedClient = com.xern.xrncal.data.OkFeeds(),
+    /** The event templates, kept on the phone. */
+    val templates: com.xern.xrncal.data.TemplateStore = com.xern.xrncal.data.TemplateStore(),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _status = MutableStateFlow(SyncStatus(lastSync = account.lastSync, error = account.lastError))
@@ -352,6 +354,7 @@ class Graph(
                 snoozes = com.xern.xrncal.work.PrefsSnoozeLog(context.getSharedPreferences("reminders", Context.MODE_PRIVATE)),
                 refreshWidgets = { com.xern.xrncal.work.Widgets.refresh(context) },
                 keepChannels = { com.xern.xrncal.work.ReminderNotes.keepChannels(context, it) },
+                templates = com.xern.xrncal.data.TemplateStore(context.getSharedPreferences("templates", Context.MODE_PRIVATE)),
             )
         }
     }
