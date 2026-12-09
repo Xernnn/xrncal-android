@@ -244,6 +244,7 @@ abstract class CalendarStore {
         suspend fun delete(id: String)
         /** Every resource of [calendarId] gone. */
         suspend fun clear(calendarId: String)
+        suspend fun hasCalendar(id: String): Boolean
     }
 
     /** A change made here: kept, and marked to be sent. */
@@ -378,12 +379,18 @@ abstract class CalendarStore {
      * A subscription's events, replaced by what its feed holds now ([rows], each under the id its
      * UID gives it), in one step: the views read once, and never see the calendar half empty.
      */
-    suspend fun replaceFeed(calendarId: String, rows: List<ResourceEntity>) {
-        atomically {
+    suspend fun replaceFeed(calendarId: String, rows: List<ResourceEntity>): Boolean {
+        // Removed while its feed was being fetched: its rows would stay behind under no calendar,
+        // never shown and never cleared. Looked at in the same step as the write, so a remove
+        // can't come between.
+        val written = atomically {
+            if (!hasCalendar(calendarId)) return@atomically false
             clear(calendarId)
             for (r in rows) put(r)
+            true
         }
-        changed()
+        if (written) changed()
+        return written
     }
 
     /** A resource made here by the sync, as it is (for tests and the local calendar's first start). */
@@ -427,6 +434,7 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
         override suspend fun put(r: ResourceEntity) = res.put(r)
         override suspend fun delete(id: String) = res.delete(id)
         override suspend fun clear(calendarId: String) = res.deleteCalendar(calendarId)
+        override suspend fun hasCalendar(id: String) = cal.get(id) != null
     }
 
     override suspend fun <T> atomically(block: suspend Ops.() -> T): T = db.withTransaction { ops.block() }
@@ -479,6 +487,7 @@ class MemoryCalendarStore : CalendarStore() {
         override suspend fun clear(calendarId: String) {
             rows.values.removeAll { it.calendarId == calendarId }
         }
+        override suspend fun hasCalendar(id: String) = id in cals
     }
 
     override suspend fun <T> atomically(block: suspend Ops.() -> T): T {
