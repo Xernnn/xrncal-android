@@ -95,7 +95,7 @@ object Widgets {
             val colors = graph.events.calendars().associate { it.id to it.color }
             val input = WidgetInput(
                 s, today, now, Format.is24(context, s.clock), colors,
-                agenda = graph.events.occurrences(today, today.plusDays(WidgetData.AGENDA_DAYS - 1)),
+                agenda = graph.events.occurrences(today, today.plusDays(s.widgetDays - 1L)),
                 month = if (agendaOnly) emptyList() else graph.events.occurrences(grid.first().first(), grid.last().last()),
             )
             if (agendaIds.isNotEmpty()) {
@@ -187,9 +187,11 @@ object Widgets {
         }
     }
 
-    /** The agenda as the widget shows it, its times written as the rest of the app writes them. */
-    fun agendaView(input: WidgetInput): WidgetData.AgendaView =
-        WidgetData.agenda(input.agenda, input.today, input.now, input.zone, input.settings.widgetHidden, { Format.time(it, input.h24) })
+    /** The agenda as the widget shows it, over Widget options' days, its times written as the rest of the app writes them. */
+    fun agendaView(input: WidgetInput): WidgetData.AgendaView {
+        val days = input.settings.widgetDays
+        return WidgetData.agenda(input.agenda, input.today, input.now, input.zone, input.settings.widgetHidden, { Format.time(it, input.h24) }, days.toLong(), WidgetData.agendaRows(days))
+    }
 
     /** What tapping an event opens: the event, in the app (MainActivity's [MainActivity.OPEN]). */
     fun eventIntent(o: Occurrence): Intent = Intent().putExtra(MainActivity.OPEN, o.resourceId).putExtra(MainActivity.START, o.start.toEpochMilli())

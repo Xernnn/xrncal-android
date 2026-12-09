@@ -133,6 +133,36 @@ class WidgetDataTest {
     }
 
     @Test
+    fun theAgendaShowsTheDaysWidgetOptionsSet() {
+        // One event a day from today for five weeks.
+        val list = (0L until 35L).map { allDay("Day $it", today.plusDays(it).toString()) }
+        fun shown(days: Int) = WidgetData.agenda(list, today, now, utc, emptySet(), h24, days.toLong(), WidgetData.agendaRows(days)).days.map { it.date }
+        assertEquals((0L until 7L).map { today.plusDays(it) }, shown(7))
+        assertEquals(today.plusDays(13), shown(14).last())
+        assertEquals(today.plusDays(29), shown(30).last())
+        assertEquals(30, shown(30).size)
+    }
+
+    @Test
+    fun aLongerAgendaHoldsMoreRowsAndAnOddLengthIsTheDefault() {
+        assertEquals(listOf(7, 14, 30), WidgetData.AGENDA_CHOICES)
+        assertEquals(80, WidgetData.agendaRows(7))
+        assertEquals(80, WidgetData.agendaRows(14))
+        assertEquals(171, WidgetData.agendaRows(30))
+        // Three timed events a day: a month of them fits 30 days' rows, where 14 days' stopped on day 20.
+        val busy = (0L until 30L).flatMap { d ->
+            val day = today.plusDays(d + 1).toString()
+            listOf(timed("A$d", day, "09:00", "10:00"), timed("B$d", day, "11:00", "12:00"), timed("C$d", day, "13:00", "14:00"))
+        }
+        assertEquals(20, WidgetData.agenda(busy, today, now, utc, emptySet(), h24, 30, WidgetData.AGENDA_ROWS).days.size)
+        assertEquals(30, WidgetData.agenda(busy, today, now, utc, emptySet(), h24, 31, WidgetData.agendaRows(30)).days.size)
+        assertEquals(14, WidgetData.agendaDays(14))
+        assertEquals(30, WidgetData.agendaDays(30))
+        assertEquals(14, WidgetData.agendaDays(9))
+        assertEquals(14, WidgetData.agendaDays(0))
+    }
+
+    @Test
     fun theLunarDateMarksTheNewAndTheFullMoon() {
         assertEquals(WidgetData.LunarText("18/10", null), WidgetData.lunar(today))
         assertEquals(WidgetData.LunarText("1/11", Moon.NEW), WidgetData.lunar(LocalDate.parse("2026-12-09")))

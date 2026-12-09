@@ -24,7 +24,7 @@ Calendar's layouts it copies.
   see-through bars and grid.
 - The month fills each day with one-line chips and counts the rest ("24+2"); tapping a day opens
   One Calendar's day pop-up. Week and day open at the day's start, at the hour size chosen, with
-  an optional **second time zone** in the gutter. The list keeps going as you scroll, either way. The year tints each day in its busiest calendar's colour.
+  an optional **second time zone** in the gutter. The list keeps going as you scroll, either way, past empty months to the next event. The year tints each day in its busiest calendar's colour.
 - The **lunar date** (âm lịch) on each day of the month, in the headers, the year and the
   editor, worked out on the phone by the same method as the laptop app; mùng 1 and rằm carry the
   laptop's moon chips (○ 1/10, ● 15/10).
@@ -33,8 +33,9 @@ Calendar's layouts it copies.
   the hours as numbers only (08, 09 … 23).
 - **Events** open straight into One Calendar's editor: emoji, title and place suggestions and
   dates typed into a new event's title (all as the laptop does), calendar and **event colour**,
-  all-day, start and end in any time zone, One Calendar's compact repeat form, reminders,
-  description; Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
+  all-day, start and end in any time zone, One Calendar's compact repeat form (monthly on the
+  date, the nth weekday or the last), reminders,
+  description; **templates** (Save as template, then a tap on its chip starts a new event); Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
   with Undo. One date of a repeating event, that date and
   the ones after it, or all.
 - **Colours**: One Calendar's palette; a calendar's colour is written to the server, so the
@@ -43,7 +44,8 @@ Calendar's layouts it copies.
   after every sync and after a reboot, each calendar on a **notification channel** of its own, so
   Android's settings can make one ring through and keep another silent. As in One Calendar, an
   event rings only for its own reminders; the defaults fill in new events.
-- **Widgets**: an agenda of the days ahead with their events as chips of their calendar's colour;
+- **Widgets**: an agenda of the next 7, 14 or 30 days with their events as chips of their
+  calendar's colour;
   a month and the date icon.
 - **Holiday calendars**: Vietnam's public and lunar holidays and a few international days,
   worked out on the phone.
