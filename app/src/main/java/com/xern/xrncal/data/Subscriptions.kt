@@ -147,16 +147,34 @@ class Subscriptions(
     suspend fun refreshDue(all: Boolean = false): Boolean {
         val now = clock().toEpochMilli()
         var changed = false
-        for (c in store.calendars().filter { it.feed && (all || Feeds.due(it.refreshedAt, now)) }) {
+        for (c in store.calendars().filter { it.feed && (all || Feeds.due(it.refreshedAt, now) && !resting(it.id, now)) }) {
             try {
                 if (refresh(c.id) > 0) changed = true
+                synchronized(unreached) { unreached.remove(c.id) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Kept on the calendar by refresh; shown in Accounts.
+                // Kept on the calendar by refresh; shown in Accounts. One not reached rests a while.
+                if (e is FeedFailure && e.status == 0) synchronized(unreached) { unreached[c.id] = now }
+                else synchronized(unreached) { unreached.remove(c.id) }
             }
         }
         return changed
+    }
+
+    /**
+     * When each feed that couldn't be reached was last tried. Its fetched time stays as it was
+     * (Accounts shows it), so it stays due; without this, a host that is down was tried again at
+     * every sync, each edit's included, a 15-second connect each time. Kept while the app runs.
+     */
+    private val unreached = HashMap<String, Long>()
+
+    /** Whether [id] was not reached less than [RETRY_MS] before [now]; Sync now asks it anyway. */
+    private fun resting(id: String, now: Long): Boolean = synchronized(unreached) { unreached[id]?.let { now - it < RETRY_MS } ?: false }
+
+    companion object {
+        /** How long a feed that couldn't be reached waits before the sync tries it again. */
+        const val RETRY_MS = 30 * 60 * 1000L
     }
 
     private fun rows(calendarId: String, entries: List<Feeds.Entry>) =
