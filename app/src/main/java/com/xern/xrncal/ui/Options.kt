@@ -385,6 +385,9 @@ private fun WidgetOptions(s: Settings, calendars: List<CalendarInfo>, onChange: 
     ColorRow("Text color", s.widgetText) { c -> onChange { it.copy(widgetText = c) } }
     ColorRow("Background color", s.widgetBackground) { c -> onChange { it.copy(widgetBackground = c) } }
     SliderRow("Background opacity", s.widgetOpacity, 0f..1f, 0, "${(s.widgetOpacity * 100).toInt()}%") { v -> onChange { it.copy(widgetOpacity = (v * 100).toInt() / 100f) } }
+    Section("Agenda")
+    val days = com.xern.xrncal.domain.WidgetData.AGENDA_CHOICES
+    Choose("Days ahead", "${s.widgetDays} days", days.map { "$it days" }) { i -> onChange { it.copy(widgetDays = days[i]) } }
     Section("Show on widget")
     for (c in calendars) {
         val on = c.id !in s.widgetHidden

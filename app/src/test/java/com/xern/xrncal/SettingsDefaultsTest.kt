@@ -52,6 +52,20 @@ class SettingsDefaultsTest {
     }
 
     @Test
+    fun theAgendaWidgetShowsAFortnightUntilAnotherLengthIsPicked() {
+        assertEquals(14, s.widgetDays)
+        val version = com.xern.xrncal.data.SettingsMigration.VERSION
+        assertEquals(14, com.xern.xrncal.data.PrefsSettings(MapPrefs(mapOf("version" to version))).value.widgetDays)
+        val prefs = MapPrefs(mapOf("version" to version, "widgetDays" to 30))
+        val read = com.xern.xrncal.data.PrefsSettings(prefs)
+        assertEquals(30, read.value.widgetDays)
+        read.update { it.copy(widgetDays = 7) }
+        assertEquals(7, com.xern.xrncal.data.PrefsSettings(prefs).value.widgetDays)
+        // A length the list doesn't offer is read as the fortnight.
+        assertEquals(14, com.xern.xrncal.data.PrefsSettings(MapPrefs(mapOf("version" to version, "widgetDays" to 9))).value.widgetDays)
+    }
+
+    @Test
     fun aWallpaperSettingNamesAPresetAFileOrNone() {
         assertEquals(listOf("Misty Forest", "Purple Sunset", "Cyber City", "Cosmic Night"), Wallpapers.PRESETS.map { it.name })
         assertEquals("cosmicNight", Wallpapers.preset("preset:cosmicNight")!!.key)

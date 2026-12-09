@@ -107,6 +107,8 @@ data class Settings(
     val widgetOpacity: Float = 0.5f,
     /** Calendars left off the widgets. */
     val widgetHidden: Set<String> = emptySet(),
+    /** How many days the agenda widget shows, today included: 7, 14 (One Calendar's) or 30 ([WidgetData.AGENDA_CHOICES]). */
+    val widgetDays: Int = com.xern.xrncal.domain.WidgetData.AGENDA_DAYS.toInt(),
 
     // Emoji.
     val emoji: Boolean = true,
@@ -289,6 +291,7 @@ class PrefsSettings(private val prefs: SharedPreferences, installedBefore: Boole
             widgetBackground = int("widgetBackground", d.widgetBackground),
             widgetOpacity = float("widgetOpacity", d.widgetOpacity),
             widgetHidden = prefs.getStringSet("widgetHidden", null)?.toSet() ?: d.widgetHidden,
+            widgetDays = com.xern.xrncal.domain.WidgetData.agendaDays(int("widgetDays", d.widgetDays)),
             emoji = bool("emoji", d.emoji),
             emojiUse = string("emojiUse", d.emojiUse).orEmpty(),
         )
@@ -335,6 +338,7 @@ class PrefsSettings(private val prefs: SharedPreferences, installedBefore: Boole
             .putInt("widgetBackground", s.widgetBackground)
             .putFloat("widgetOpacity", s.widgetOpacity)
             .putStringSet("widgetHidden", s.widgetHidden)
+            .putInt("widgetDays", s.widgetDays)
             .putBoolean("emoji", s.emoji)
             .putString("emojiUse", s.emojiUse)
             .apply()
