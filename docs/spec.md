@@ -96,8 +96,11 @@ changes, and each event as a full-width card filled with its calendar's colour: 
 "16:00 – 17:00" and the location. A day's events are one block with thin dividers. Empty days are
 left out. The list keeps going either way, as One Calendar's agenda does: it reads six months
 from the date it opens at and the six before, then six more at whichever end comes within ten
-rows of the screen; an end whose last six months had no events stops there (until 1.2.2 the list
-ended six months on). Tapping a date in the pinned month jumps the list to it, and Today to today.
+rows of the screen. An end whose last six months had no events reads on to the next day with
+events further out (looked for a year out, then two, four and so on), so an empty half-year
+doesn't end it; it stops where there is none (the past before the first event), and goes no
+further than a hundred years (until 1.2.2 the list ended six months on; until 1.3.0 an empty
+half-year ended it). Tapping a date in the pinned month jumps the list to it, and Today to today.
 
 **Week view.** One Calendar's phone app has week styles not shown in any public screenshot; its
 Windows app and reviews show a seven-day time grid with the all-day row on top and the hours on
@@ -132,7 +135,7 @@ the lunar date, the repeat rule, the reminders, the calendar, the location and t
 5. End: the same.
 6. Repeat (a switch; on, it opens the choices: every day, weekdays, every week, every month,
    every year, or custom: every N days/weeks/months/years, on which weekdays, monthly on the
-   date or on the nth weekday, ending never, on a date or after N times).
+   date, the nth weekday or the last weekday, ending never, on a date or after N times).
 7. Location.
 8. Reminders (One Calendar allows one; this app keeps a list, as the laptop app does).
 9. Notes.
@@ -517,7 +520,14 @@ In One Calendar's order:
 1. **Subject**, with an **emoji button** in front: the laptop's panel, the emojis picked most
    first, then its built-in set by kind; the pick replaces the emoji the title starts with.
    **Title suggestions** from the events already there (the laptop's ranking) show under the
-   field as it is typed.
+   field as it is typed. **Templates**: ⋮ → Save as template keeps an event's title, calendar,
+   all-day, length (minutes, or days for an all-day one), place, colour and reminders on the
+   phone (not its date, repeat or description; one per title, newest first, twelve at most, in
+   the `templates` preferences as tab-separated lines under a version line). A new event shows
+   them as chips under an empty subject, and those its typed title starts with; a tap fills the
+   fields at the start already chosen (the calendar too, if it can still take events; a template
+   with no reminder list keeps the new event's defaults, as Copy does); a long press offers to
+   delete one. Not shared with the laptop.
 2. **Natural-language entry** for a new event (the laptop's `natural-entry.ts`, ported with its
    test vectors): a date, time, length or repeat typed into the title ("Lunch with Sam tomorrow at
    12:30", "Họp 3h chiều thứ 6") fills those fields, and "Saved as …" shows the shorter title it
@@ -526,10 +536,13 @@ In One Calendar's order:
 4. **All day**; **Start** and **End** (date, time, and the time-zone globe; the time list is in
    the 15-minute steps of Options; the zone list leads with the preferred zones and the phone's).
 5. **Repeat**, One Calendar's compact form: "every [N] [days / weeks / months / years]", "on [M T
-   W T F S S]" for weeks (monthly: on the date or on the nth weekday; a rule read as the month's
-   last weekday, `BYDAY=-1FR`, stays the last when the form changes something else, where up to
-   1.2.2 a start on the fourth Friday wrote it back as the fourth), "ends [never / on date /
-   after N times]". A rule this form can't show is kept as it is ("Custom").
+   W T F S S]" for weeks (monthly, as Google Calendar offers it: "day 25", "the fourth Friday"
+   while every month has one, and "the last Friday" when the start is in the month's last seven
+   days, so a fourth Friday that is also the last offers both, `BYDAY=4FR` or `BYDAY=-1FR`; a
+   fifth weekday offers the last alone; a "last" rule read stays the last when the form changes
+   something else, where up to 1.2.2 a start on the fourth Friday wrote it back as the fourth),
+   "ends [never / on date / after N times]". A rule this form can't show is kept as it is
+   ("Custom").
 6. **Location**, with **suggestions from places used before** (the laptop's ranking).
 7. **Reminder**, One Calendar's list (above), several allowed.
 8. **Description**.
@@ -578,7 +591,8 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
 
 - **Agenda** (redesigned 2026-11-26, the owner's pick of four designs: "day chips"; the "next up"
   card over it was taken out the same day, so the next event stays on its day with the rest):
-  - The **days** that have events within the 14 days, scrolling, 14 dp apart: a 40 dp column with
+  - The **days** that have events within the next 7, 14 (the default, One Calendar's) or 30
+    days, as Widget options set, scrolling, 14 dp apart: a 40 dp column with
     the short weekday in capitals (red for today and the weekend), the date in a 26 dp circle
     (filled red, the date in white, for today) and the lunar date under it when Lunar is on
     (mùng 1 as a teal chip with a ring, `1/11`, Tết as `Tết`; rằm as a gold chip with a dot, `15`;
@@ -589,7 +603,8 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
     its first day, `until 02:00` on its last and `All day` between. All-day events first, as
     before; a timed event over is left out.
   - A day left with nothing disappears, as empty days do. With nothing at all coming,
-    "No events". At most 80 rows (each day and each event one).
+    "No events". At most 80 rows (each day and each event one) over 7 or 14 days, 171 over 30
+    (a month of three events a day is about 85 KB of RemoteViews, far under the binder's 1 MB).
   - Tapping a chip opens the event; tapping a date opens the Day view on it (the time link of
     item 3 under "Other apps"); the empty part opens the app.
   - Kept right without waking the phone: the agenda books its next redraw for when the next timed
@@ -604,8 +619,8 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
 - **Month**: this month as a grid with each day's events as coloured bars, drawn as a picture of
   the widget's size; tapping opens the app on the month.
 - **Date icon**: today's weekday and date in a calendar glyph; tapping opens the app.
-- Widget options: theme (dark or light), text colour, background colour and opacity, and which
-  calendars show. Widgets are drawn again after every sync and change, and at midnight; the
+- Widget options: theme (dark or light), text colour, background colour and opacity, the
+  agenda's days ahead (7, 14 or 30), and which calendars show. Widgets are drawn again after every sync and change, and at midnight; the
   agenda also when an event on it ends.
 
 ### 13. Notifications
