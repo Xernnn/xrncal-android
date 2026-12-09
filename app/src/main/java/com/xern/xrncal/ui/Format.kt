@@ -92,6 +92,25 @@ object Format {
 
     fun weekdayLetter(d: java.time.DayOfWeek): String = d.getDisplayName(TextStyle.NARROW, L)
 
+    /**
+     * An event as plain text to send in a chat (Zalo, Messenger, WhatsApp show an .ics file as an
+     * attachment nobody opens): the title, the date and time, and the place, a line each.
+     * `Dentist` / `Sat, 5 Dec 2026, 09:00 – 10:00` / `12 Made-up Street`. An all-day event has its
+     * dates only; one across days has each end's date.
+     */
+    fun shareText(o: Occurrence, h24: Boolean, zone: ZoneId): String {
+        val s = o.start.atZone(zone)
+        val e = o.end.atZone(zone)
+        val `when` = when {
+            o.allDay && o.firstDay == o.lastDay -> dateButton(o.firstDay)
+            o.allDay -> "${dateButton(o.firstDay)} – ${dateButton(o.lastDay)}"
+            s.toLocalDate() == e.toLocalDate() || e.toLocalTime() == LocalTime.MIDNIGHT && e.toLocalDate() == s.toLocalDate().plusDays(1) ->
+                "${dateButton(s.toLocalDate())}, ${time(s.toLocalTime(), h24)} – ${time(e.toLocalTime(), h24)}"
+            else -> "${dateButton(s.toLocalDate())}, ${time(s.toLocalTime(), h24)} – ${dateButton(e.toLocalDate())}, ${time(e.toLocalTime(), h24)}"
+        }
+        return listOf(o.title.ifBlank { "(no title)" }, `when`, o.location.trim()).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
     /** The lunar date a header or the detail carries: `Âm 6/7`. */
     fun lunar(d: LocalDate): String = Lunar.ofSolar(d).let { "${it.day}/${it.month}${if (it.leap) "*" else ""}" }
 

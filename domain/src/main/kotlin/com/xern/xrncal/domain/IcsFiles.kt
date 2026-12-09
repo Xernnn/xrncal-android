@@ -88,6 +88,27 @@ object IcsFiles {
         return ImportPlan(add, there)
     }
 
+    /**
+     * Every event of a calendar's text, however many, each as a resource of its own (a UID's
+     * VEVENTs together, with the time zones they name), as a subscribed feed is kept; null when
+     * the text isn't iCalendar. A VEVENT without a UID is an event of its own; one without a start
+     * is left out.
+     */
+    fun events(text: String, zone: ZoneId): List<FileEvent>? = try {
+        val root = ICalParser.parse(text)
+        if (!root.name.equals("VCALENDAR", true)) {
+            null
+        } else {
+            val res = ParsedResource(root, zone)
+            val groups = LinkedHashMap<String, MutableList<EventView>>()
+            res.events.forEachIndexed { i, v -> if (v.start != null) groups.getOrPut(v.uid.ifEmpty { "\u0000$i" }) { mutableListOf() } += v }
+            // One event that can't be read doesn't cost the rest.
+            groups.values.mapNotNull { runCatching { fileEvent(root, it, zone) }.getOrNull() }
+        }
+    } catch (e: RuntimeException) {
+        null
+    }
+
     /** The UID an event another calendar holds takes when imported into [calendar]: the same each time. */
     fun copyUid(uid: String, calendar: String): String = UUID.nameUUIDFromBytes("$calendar\n$uid".toByteArray(Charsets.UTF_8)).toString()
 

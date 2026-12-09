@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -56,13 +57,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xern.xrncal.data.CalendarInfo
 import com.xern.xrncal.data.EventRepository
+import com.xern.xrncal.data.Pending
 import com.xern.xrncal.data.View
 
 /**
  * One Calendar's top bar: the menu, the period's title with its subtitle under it ("week 48" in
  * the week, the month in the day; tapping it zooms out to the month), then `+` (a menu with "Add
  * appointment"), the filter (the calendars, each with a checkbox in its colour) and Today (today's
- * date in a calendar glyph).
+ * date in a calendar glyph). Tapping the title, or holding Today, opens [Jump]'s month picker.
  */
 @Composable
 fun TopBar(
@@ -76,6 +78,8 @@ fun TopBar(
     onAdd: () -> Unit,
     onToday: () -> Unit,
     onToggle: (String, Boolean) -> Unit,
+    onJump: () -> Unit = {},
+    pending: Pending = Pending.NONE,
 ) {
     val ink = LocalInk.current
     var adding by remember { mutableStateOf(false) }
@@ -83,7 +87,16 @@ fun TopBar(
     Row(Modifier.fillMaxWidth().background(ink.bar).statusBarsPadding().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(Icons.Filled.Menu, onMenu, description = "Menu")
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Text(title, style = type(22, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = type(22, color = ink.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).clickable(onClickLabel = "Jump to a date", role = Role.Button, onClick = onJump),
+                )
+                PendingDot(pending)
+            }
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -108,20 +121,33 @@ fun TopBar(
                 FilterList(calendars, serverName, onToggle)
             }
         }
-        TodayButton(today, onToday)
+        TodayButton(today, onToday, onLongClick = onJump)
     }
+}
+
+/** The mark beside the title ([Pending]): the accent while changes wait, the warning colour when the sync failed. */
+@Composable
+fun PendingDot(pending: Pending) {
+    if (pending == Pending.NONE) return
+    val ink = LocalInk.current
+    val name = if (pending == Pending.FAILED) "Sync failed" else "Not sent"
+    Box(
+        Modifier.padding(start = 8.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(if (pending == Pending.FAILED) ink.warn else ink.accent).semantics { contentDescription = name },
+    )
 }
 
 /**
  * One Calendar's filter: every calendar with a checkbox in its colour, by account (the server's,
- * the phone's), the holiday calendars last. It stays open while boxes are ticked.
+ * the phone's, the subscriptions), the holiday calendars last. It stays open while boxes are
+ * ticked.
  */
 @Composable
 fun FilterList(calendars: List<CalendarInfo>, serverName: String, onToggle: (String, Boolean) -> Unit) {
     val ink = LocalInk.current
     Column(Modifier.widthIn(min = 220.dp, max = 300.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
         var first = true
-        for ((group, title) in listOf(EventRepository.SERVER_GROUP to serverName, EventRepository.LOCAL_GROUP to "Phone", EventRepository.HOLIDAY_GROUP to "Holidays")) {
+        for ((group, title) in listOf(EventRepository.SERVER_GROUP to serverName, EventRepository.LOCAL_GROUP to "Phone", EventRepository.FEED_GROUP to "Subscriptions", EventRepository.HOLIDAY_GROUP to "Holidays")) {
             val list = calendars.filter { it.group == group }
             if (list.isEmpty()) continue
             if (!first) HorizontalDivider(color = ink.line)
