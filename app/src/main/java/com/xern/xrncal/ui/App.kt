@@ -259,17 +259,22 @@ fun App(graph: Graph) {
                                 anchor = start
                             }
                             // One Calendar's agenda keeps going: six months from [from] at first, then six
-                            // more at whichever end comes into view (it used to stop six months on).
+                            // more at whichever end comes into view (it used to stop six months on), on past
+                            // an empty half-year to the next day with events.
                             var window by remember(from) { mutableStateOf(AgendaWindow(from)) }
-                            val read by produceState<Pair<AgendaWindow, List<Occurrence>>?>(null, window, revision, settings.holidays) {
-                                value = window to graph.events.occurrences(window.from, window.to)
+                            val read by produceState<ListRead?>(null, window, revision, settings.holidays) {
+                                val w = window
+                                val rows = Agenda.rows(Agenda.group(graph.events.occurrences(w.from, w.to), w.from, w.to))
+                                val earlier = if (w.emptyBefore(rows.firstOrNull()?.date)) graph.events.dayWithEvents(w.from, back = true, limit = w.oldest) else null
+                                val later = if (w.emptyAfter(rows.lastOrNull()?.date)) graph.events.dayWithEvents(w.to, back = false, limit = w.newest) else null
+                                value = ListRead(w, rows, earlier, later)
                             }
-                            val rows = remember(read) { read?.let { (w, list) -> Agenda.rows(Agenda.group(list, w.from, w.to)) }.orEmpty() }
+                            val rows = read?.rows.orEmpty()
                             val listState = rememberLazyListState()
                             // At [from] once its days are read; rows read in above it later keep the screen where it is.
                             var placed by remember { mutableStateOf<LocalDate?>(null) }
                             LaunchedEffect(read) {
-                                if (read?.first?.start == from && placed != from) {
+                                if (read?.window?.start == from && placed != from) {
                                     listState.scrollToItem(Agenda.indexOf(rows, from))
                                     placed = from
                                 }
@@ -282,9 +287,9 @@ fun App(graph: Graph) {
                                     val (first, last, count) = shown ?: return@collect
                                     // Not laid out yet.
                                     if (count == 0) return@collect
-                                    val w = read?.first ?: return@collect
-                                    if (w != window) return@collect
-                                    window = w.next(first, last, count, rows.firstOrNull()?.date, rows.lastOrNull()?.date)
+                                    val r = read ?: return@collect
+                                    if (r.window != window) return@collect
+                                    window = r.window.next(first, last, count, rows.firstOrNull()?.date, rows.lastOrNull()?.date, r.earlier, r.later)
                                 }
                             }
                             todayAction = {
@@ -611,6 +616,9 @@ fun editorAids(
     eventMinutes = settings.eventMinutes,
     reminderDefaults = reminderDefaults,
 )
+
+/** What the List view read for [window]: its [rows], and the nearest days with events past an empty end ([AgendaWindow.next]). */
+private data class ListRead(val window: AgendaWindow, val rows: List<Agenda.Row>, val earlier: LocalDate?, val later: LocalDate?)
 
 /** How long "Deleted" offers Undo. */
 private const val UNDO_MS = 6_000L
