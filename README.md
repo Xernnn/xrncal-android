@@ -9,9 +9,9 @@ Jetpack Compose, minimum Android 12.
 **Status:** in daily use: since 1.0.0 (26 Nov 2026) it has replaced One Calendar on the owner's
 phone, 1.1 brought the agenda widget's day chips, and 1.2.0 brought "This and following" edits,
 a sync that can no longer empty the phone, and reminders that ring on time when the server is slow;
-1.2.1 shows every all-day event in the week and day views, up to ten rows before the row scrolls,
-and 1.2.2 shows every year the calendars hold, as the laptop does, not only the last three, in
-every view and in search, and moves a series' weekdays and end with it as the laptop does.
+1.2.1 shows every all-day event in the week and day views, and 1.2.2 shows every year the
+calendars hold, as the laptop does, not only the last three, in every view and in search, and
+moves a series' weekdays and end with it as the laptop does.
 [docs/spec.md](docs/spec.md) says what each phase holds, what is left for later, and which of One
 Calendar's layouts it copies.
 
@@ -24,7 +24,8 @@ Calendar's layouts it copies.
   see-through bars and grid.
 - The month fills each day with one-line chips and counts the rest ("24+2"); tapping a day opens
   One Calendar's day pop-up. Week and day open at the day's start, at the hour size chosen, with
-  an optional **second time zone** in the gutter. The list keeps going as you scroll, either way, past empty months to the next event. The year tints each day in its busiest calendar's colour.
+  an optional **second time zone** in the gutter; a crowded all-day row shuts at three lines with
+  "+N" per day and opens on a tap. The list keeps going as you scroll, either way, past empty months to the next event. The year tints each day in its busiest calendar's colour.
 - The **lunar date** (âm lịch) on each day of the month, in the headers, the year and the
   editor, worked out on the phone by the same method as the laptop app; mùng 1 and rằm carry the
   laptop's moon chips (○ 1/10, ● 15/10).
@@ -35,7 +36,8 @@ Calendar's layouts it copies.
   dates typed into a new event's title (all as the laptop does), calendar and **event colour**,
   all-day, start and end in any time zone, One Calendar's compact repeat form (monthly on the
   date, the nth weekday or the last), reminders,
-  description; **templates** (Save as template, then a tap on its chip starts a new event); Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
+  description; **hold and drag** an event to move it in the week and day views (a timed one by
+  the quarter hour and across days, an all-day one by days; Undo after); **templates** (Save as template, then a tap on its chip starts a new event); Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
   with Undo. One date of a repeating event, that date and
   the ones after it, or all.
 - **Colours**: One Calendar's palette; a calendar's colour is written to the server, so the
@@ -76,8 +78,8 @@ which the app doesn't ask for.
 
 **Subscriptions**: a calendar published as a link (`webcal://` or an https `.ics`), added in
 Accounts, is a read-only calendar on the phone, fetched again every six hours with the sync and on
-Sync now, as on the laptop (each device subscribes itself; the server doesn't hold them). They
-sync without an account too.
+Sync now, as on the laptop (each device subscribes itself; the server doesn't hold them), after
+the server's calendars so a slow feed never holds up a change. They sync without an account too.
 
 xrncal on the laptop and this app agree on what they write: events in their own time zone with a
 `VTIMEZONE`, reminders as `VALARM`s (as in One Calendar, an event without one never rings; the

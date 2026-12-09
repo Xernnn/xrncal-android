@@ -48,7 +48,8 @@ Out of phase 1 (phase 2 or later):
 - Editing the lunar-anniversary rule: the laptop app writes each year's date as an ordinary
   event, which the phone shows like any other.
 - "This and following" edits of a series (phase 1 has this date and all dates).
-- Moving an event by dragging, pinch zoom of the time grid, a jump-to-date picker.
+- Moving an event by dragging (since round 8, December 2026: item 4), pinch zoom of the time
+  grid, a jump-to-date picker.
 - Changing a calendar's colour or name, or making calendars on the server.
 - Import and export of .ics files, sharing an event.
 
@@ -108,10 +109,16 @@ the left. That is what this app draws: seven columns from the chosen first day o
 header with each day's weekday, number and lunar date, the all-day row, and the hour grid.
 One Calendar has no 3-day view, so neither has this app.
 
-**The all-day row** (week and day) shows every all-day event in full, with no `+N`: a span is one
-bar across its days, each event on the first line free. The row is as tall as its lines, up to
-ten; past ten it scrolls within itself, as the laptop's does, half of the eleventh line showing
-under the tenth (since 2026-12-01; it was three lines and `+N` in the week).
+**The all-day row** (week and day): a span is one bar across its days, each event on the first
+line free. Up to three lines it shows them all. Past three it shuts at three lines, Google
+Calendar's way: a day with more keeps two bars and `+N` on the third line (the events of that day
+left out), the other days keep all three, and a chevron sits in the gutter. A tap on `+N`, on the
+chevron or anywhere on the row opens it: every line, up to eight, then it scrolls within itself
+with half of the ninth showing, so the hours keep most of the screen on a phone (the laptop's
+row, on a bigger screen, opens to ten). Opened stays opened from page to page and between week
+and day until it is tapped shut. From 2026-12-01 until round 8 it showed up to ten lines, which
+on a busy week left a few hours of the grid; before that, three lines and `+N` with no way to
+open it. One Calendar's help says nothing about a crowded row.
 
 **Day view.** One day's time grid: hour labels on the left, the all-day row on top, events side
 by side where they overlap, a line at the current time. Swipe left and right between days.
@@ -283,7 +290,10 @@ laptop subscribes itself; nothing about subscriptions goes to the CalDAV server.
   SHA-1) changes no event; a changed one replaces the calendar's events in one step. A failure
   keeps the events and shows on the row in the warning colour: an answer (404, not a calendar)
   waits until the feed is due again, so a dead link isn't asked at every sync, while a feed not
-  reached is tried at the next. The link is never shown whole or logged (a private feed's address
+  reached rests 30 minutes before a sync tries it again (Sync now and Refresh ask at once; up to
+  1.4.0 it was tried at every sync). The server's calendars sync first and the feeds after them, so
+  a slow or dead feed never holds up an edit's push (up to 1.4.0 the feeds went first). A feed
+  removed while it was being fetched leaves nothing behind. The link is never shown whole or logged (a private feed's address
   is its password): the row shows its host and last fetch.
 - **Without an account** the subscriptions still sync: the background sync is booked while an
   account or a subscription is set, and signing out removes the server's calendars only.
@@ -292,12 +302,14 @@ laptop subscribes itself; nothing about subscriptions goes to the CalDAV server.
 ## Reminders
 
 After every sync, every change, a start of the app, a reboot, an update and a change of time or
-zone, the phone works out the next reminders (occurrences of the shown calendars from a day ago to
+zone, the phone works out the next reminders (occurrences of every calendar, shown or hidden, as
+One Calendar rings them (up to 1.4.0, hiding a calendar silenced it), from a day ago to
 five weeks ahead, the longest reminder an event can carry, four weeks, and a week more; up to 1.2.2
 it looked eight days ahead, so another program's two-week reminder rang late; an event's own
 VALARMs only: one without any never rings) and sets one exact alarm for the soonest. When it goes off, a sync runs first, so an event moved or deleted elsewhere
 doesn't ring, but it is waited for 5 seconds at most and goes on by itself after that (up to
-1.1.1, a hung connection could hold the reminder about 75 seconds). Then every reminder due rings, each once (the laptop's rule: one stays
+1.1.1, a hung connection could hold the reminder about 75 seconds); that sync leaves the
+subscriptions out. Then every reminder due rings, each once (the laptop's rule: one stays
 due until its event starts, and of several overdue only the latest rings), and the next alarm is
 set. A notification shows the title, the time and the place; tapping it opens the event, and
 its Open and Snooze actions do what they say (phase 2). The tap opens the event also when the app
@@ -451,6 +463,17 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
 - Event blocks: the title, then the time range (when the block has room).
 - Week header: One Calendar's "Mo 23" with the lunar day under it; today's in the signal colour
   (the laptop's stacked header since xrncal's touches, below).
+- **Moving by dragging** (round 8, Google Calendar's way and the laptop's; One Calendar's help
+  doesn't describe it): a long press on an event lifts it with a haptic tick, a ghost follows the
+  finger with the new start, and the release drops it. A timed event keeps its length and its own
+  time zone, its start snaps to the quarter hour under the place it was held, and the hours scroll
+  when the finger nears their top or bottom edge; in the week it moves across days too. An
+  all-day bar in the week's strip moves by whole days. The drop is saved as the editor saves (pushed
+  to the server with the next sync); a repeating event asks This event / This and following / All
+  events as the editor does, "This event" making a changed date of the series. "Moved" with Undo
+  shows for a few seconds. Holidays and read-only calendars (subscriptions, shared read-only) don't
+  lift. Left out: dragging between the all-day strip and the hours, changing the day in the day
+  view (it has one column), resizing by the edge, and the month view.
 
 ### 5. Top bar like One Calendar's
 
@@ -540,7 +563,10 @@ In One Calendar's order:
    while every month has one, and "the last Friday" when the start is in the month's last seven
    days, so a fourth Friday that is also the last offers both, `BYDAY=4FR` or `BYDAY=-1FR`; a
    fifth weekday offers the last alone; a "last" rule read stays the last when the form changes
-   something else, where up to 1.2.2 a start on the fourth Friday wrote it back as the fourth),
+   something else, where up to 1.2.2 a start on the fourth Friday wrote it back as the fourth;
+   a start moved to another week of the month takes that week's place, as the laptop's form does:
+   "the last Friday" moved to the second Friday becomes "the second Friday", and a rule read as
+   "the last" under a start outside the last week opens as Custom),
    "ends [never / on date / after N times]". A rule this form can't show is kept as it is
    ("Custom").
 6. **Location**, with **suggestions from places used before** (the laptop's ranking).
