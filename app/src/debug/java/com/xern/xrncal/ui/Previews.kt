@@ -223,6 +223,26 @@ fun WeekPreview() = Themed(dark = true) {
 // The lunar days people keep, in view: mùng 1 of the 11th month is Wednesday 9 December 2026,
 // rằm of the 10th Monday 23 November (the Week above), rằm of the 11th Wednesday 23 December.
 
+/**
+ * Lunch held and dragged from Wednesday 12:00 to Thursday: the ghost at 10:00, where a release
+ * would drop it, the block faded where it was. The hours from midnight, so the finger's place
+ * doesn't hang on how far the preview's grid can scroll.
+ */
+@Preview(name = "Week, dragging", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekDragPreview() = Themed(dark = true) {
+    val week = (0L until 7L).map { LocalDate.of(2026, 11, 23).plusDays(it) }
+    val lunch = EVENTS.first { it.title == "Lunch with Sam" }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val col = (400f - 30f) / 7f
+    // Held 10 dp below its top, the finger over Thursday at 10:10.
+    val lift = Lift(lunch, 2, lunch.firstDay, 12 * 60, 60, 11f * density, androidx.compose.ui.geometry.Offset(3.5f * col * density, (10 * 40f + 11f) * density))
+    Column(Modifier.fillMaxSize()) {
+        Bar("November", "week 48")
+        TimeGridPage(week, between(week.first(), week.last()), look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(0), 40.dp, onDrop = {}, lifted = lift)
+    }
+}
+
 @Preview(name = "Week, mùng 1", widthDp = 400, heightDp = 860)
 @Composable
 fun WeekMoonPreview() = Themed(dark = true) {

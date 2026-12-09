@@ -2,8 +2,13 @@ package com.xern.xrncal.ui
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,18 +35,37 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xern.xrncal.domain.ClockMinutes
 import com.xern.xrncal.domain.DayLayout
+import com.xern.xrncal.domain.MonthLayout
+import com.xern.xrncal.domain.Moves
 import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.domain.WeekStart
 import java.time.Instant
@@ -83,6 +107,71 @@ fun rememberDayStartScroll(targetPx: Int): ScrollState {
     return scroll
 }
 
+/**
+ * A held and dragged event dropped where it lands (docs/spec.md, "Moving by dragging"): a timed
+ * one from its part on [Timed.fromDay] drawn from [Timed.fromMinute] to [Timed.toDay] at
+ * [Timed.toMinute] (snapped to a quarter hour), an all-day one by [AllDay.days].
+ */
+sealed interface Drop {
+    val occurrence: Occurrence
+
+    data class Timed(override val occurrence: Occurrence, val fromDay: LocalDate, val fromMinute: Int, val toDay: LocalDate, val toMinute: Int) : Drop
+
+    data class AllDay(override val occurrence: Occurrence, val days: Long) : Drop
+}
+
+/**
+ * A timed event lifted by a long press: its part on [day] (column [column], drawn from [top] for
+ * [length] minutes), held [grabY] px below its top (the block's 1 dp gap included), and where the finger is:
+ * [finger], across the days and down from the hours' visible top, in px.
+ */
+@Stable
+class Lift(val occurrence: Occurrence, val column: Int, val day: LocalDate, val top: Int, val length: Int, val grabY: Float, finger: Offset) {
+    var finger by mutableStateOf(finger)
+}
+
+/** An all-day bar lifted in the week's strip: held over day [grabColumn], the finger [fingerX] px across the days. */
+@Stable
+class AllDayLift(val occurrence: Occurrence, val bar: MonthLayout.Bar, val grabColumn: Int, fingerX: Float) {
+    var fingerX by mutableFloatStateOf(fingerX)
+}
+
+/**
+ * The hold-and-drag gesture on an event: a long press lifts it ([onLift], with the press's
+ * position in the block, and a haptic tick), each move after it goes to [onMove], and the release
+ * to [onEnd] (true: dropped; false: the gesture was taken away). Every change after the lift is
+ * consumed, so the pager and the hours' scroll stay where they are and the tap doesn't open the
+ * editor; a press let go before the long-press time is left to the block's tap.
+ */
+private suspend fun PointerInputScope.holdAndDrag(onLift: (Offset) -> Unit, onMove: (Offset) -> Unit, onEnd: (Boolean) -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val long = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+        onLift(long.position)
+        long.consume()
+        var dropped = false
+        try {
+            while (true) {
+                val event = awaitPointerEvent()
+                val c = event.changes.firstOrNull { it.id == long.id } ?: break
+                if (c.changedToUpIgnoreConsumed()) {
+                    c.consume()
+                    dropped = true
+                    break
+                }
+                onMove(c.position)
+                c.consume()
+            }
+        } finally {
+            onEnd(dropped)
+        }
+    }
+}
+
+/** How near the hours' top or bottom edge a dragged event makes them scroll, and how fast at most (per frame). */
+private val SCROLL_EDGE = 56.dp
+private val SCROLL_STEP = 14.dp
+
 @Composable
 fun TimeGridPage(
     days: List<LocalDate>,
@@ -96,8 +185,14 @@ fun TimeGridPage(
     dayStart: Int = 0,
     allDayOpen: Boolean = false,
     onAllDayOpen: (Boolean) -> Unit = {},
+    onDrop: ((Drop) -> Unit)? = null,
+    lifted: Lift? = null,
 ) {
     val ink = LocalInk.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    // The event held and dragged, while it is ([lifted]: one drawn mid-drag, for the previews).
+    var lift by remember { mutableStateOf(lifted) }
     Column(Modifier.fillMaxSize().background(ink.page)) {
         // Headers: the laptop's, each day's weekday over its date over its lunar date.
         if (days.size == 1) {
@@ -122,12 +217,25 @@ fun TimeGridPage(
                 }
             }
         }
-        AllDayRow(days, occurrences, look, allDayOpen, onAllDayOpen, onEvent)
+        AllDayRow(days, occurrences, look, allDayOpen, onAllDayOpen, onEvent, onDrop)
         HorizontalDivider(color = ink.line)
         // The hours. One Calendar leaves blank below the last hour when the day's start to midnight
         // is shorter than the screen, so that the grid can open at the start (08:00) on any phone.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val room = com.xern.xrncal.domain.DayLayout.roomBelow(maxHeight.value, hourHeight.value, dayStart).dp
+            val viewport = with(density) { maxHeight.toPx() }
+            val edge = with(density) { SCROLL_EDGE.toPx() }
+            val step = with(density) { SCROLL_STEP.toPx() }
+            // Near the top or the bottom, a dragged event scrolls the hours under it, faster the nearer.
+            lift?.let { l ->
+                LaunchedEffect(l) {
+                    while (true) {
+                        withFrameNanos { }
+                        val dy = Moves.autoScroll(l.finger.y, viewport, edge, step)
+                        if (dy != 0f) scroll.scrollBy(dy)
+                    }
+                }
+            }
             Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 // The 24 hours, and room below midnight so that the day's start can reach the top.
                 Spacer(Modifier.fillMaxWidth().height(hourHeight * 24 + room))
@@ -170,14 +278,41 @@ fun TimeGridPage(
                                 val w = col / p.columns
                                 val bg = look.color(p.occurrence)
                                 val height = hourHeight * ((p.endMin - p.startMin) / 60f) - 2.dp
+                                val x = col * i + w * p.column + 1.dp
+                                val y = hourHeight * (p.startMin / 60f) + 1.dp
+                                // A long press lifts it, unless its calendar can't take changes (holidays, subscriptions).
+                                val movable = onDrop != null && p.occurrence.calendarId !in look.readOnly
                                 Box(
                                     Modifier
-                                        .offset(x = col * i + w * p.column + 1.dp, y = hourHeight * (p.startMin / 60f) + 1.dp)
+                                        .offset(x = x, y = y)
                                         .width(w - 2.dp)
                                         .height(height)
+                                        .alpha(if (lift?.occurrence?.key == p.occurrence.key) 0.35f else 1f)
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(bg)
                                         .clickable { onEvent(p.occurrence) }
+                                        .then(
+                                            if (!movable) Modifier
+                                            else Modifier.pointerInput(p.occurrence.key, d, p.startMin, x, y, col, hourHeight) {
+                                                // The finger in the hours' frame: across the days, down from their visible top.
+                                                fun at(pos: Offset) = Offset(x.toPx() + pos.x, y.toPx() + pos.y - scroll.value)
+                                                holdAndDrag(
+                                                    onLift = { pos ->
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        lift = Lift(p.occurrence, i, d, p.startMin, p.endMin - p.startMin, pos.y + 1.dp.toPx(), at(pos))
+                                                    },
+                                                    onMove = { pos -> lift?.finger = at(pos) },
+                                                    onEnd = { dropped ->
+                                                        val l = lift
+                                                        lift = null
+                                                        if (dropped && l != null) {
+                                                            val slot = Moves.slot(l.finger.x, l.finger.y + scroll.value, l.grabY, col.toPx(), days.size, hourHeight.toPx())
+                                                            if (slot != Moves.Slot(l.column, Moves.snap(l.top.toFloat()))) onDrop(Drop.Timed(l.occurrence, l.day, l.top, days[slot.column], slot.minute))
+                                                        }
+                                                    },
+                                                )
+                                            },
+                                        )
                                         .padding(horizontal = 3.dp, vertical = 1.dp),
                                 ) {
                                     val single = days.size == 1
@@ -194,6 +329,14 @@ fun TimeGridPage(
                                     }
                                 }
                             }
+                        }
+                        // The lifted event where it would land, its start snapped to a quarter hour.
+                        lift?.let { l ->
+                            // Read outside composition: the ghost redraws when the slot changes, not at every pixel.
+                            val slot by remember(l, col, hourHeight, days.size) {
+                                derivedStateOf { with(density) { Moves.slot(l.finger.x, l.finger.y + scroll.value, l.grabY, col.toPx(), days.size, hourHeight.toPx()) } }
+                            }
+                            Ghost(l.occurrence, look, slot.minute, l.length, Modifier.offset { IntOffset((col * slot.column + 1.dp).roundToPx(), (hourHeight * (slot.minute / 60f) + 1.dp).roundToPx()) }.width(col - 2.dp).height(hourHeight * (l.length / 60f) - 2.dp))
                         }
                         // The current time.
                         val todayAt = days.indexOf(look.today)
@@ -256,8 +399,11 @@ private fun DayLunar(d: LocalDate, style: androidx.compose.ui.text.TextStyle) {
  * scrolled within it, and shuts it again (DayLayout.allDayStrip).
  */
 @Composable
-private fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, look: Look, open: Boolean, onOpen: (Boolean) -> Unit, onEvent: (Occurrence) -> Unit) {
+private fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, look: Look, open: Boolean, onOpen: (Boolean) -> Unit, onEvent: (Occurrence) -> Unit, onDrop: ((Drop) -> Unit)?) {
     val ink = LocalInk.current
+    val haptic = LocalHapticFeedback.current
+    // A bar held and dragged to another day of the week (the day view's one day has nowhere to go).
+    var lift by remember { mutableStateOf<AllDayLift?>(null) }
     val scroll = rememberScrollState()
     val allDay = occurrences.filter { it.allDay }
         .filter { o -> days.any { !o.firstDay.isAfter(it) && !o.lastDay.isBefore(it) } }
@@ -284,7 +430,37 @@ private fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, look
             val col = maxWidth / days.size
             Box(Modifier.fillMaxWidth().verticalScroll(scroll).height(strip.area.contentHeight(ALL_DAY_LANE.value, ALL_DAY_GAP.value).dp)) {
                 for (b in strip.bars) {
-                    AllDayChip(b.occurrence, look, onEvent, Modifier.offset(x = col * b.from + 1.dp, y = (ALL_DAY_LANE + ALL_DAY_GAP) * b.lane).width(col * (b.to - b.from + 1) - 2.dp))
+                    val x = col * b.from + 1.dp
+                    val movable = onDrop != null && !single && b.occurrence.calendarId !in look.readOnly
+                    AllDayChip(
+                        b.occurrence, look, onEvent,
+                        Modifier.offset(x = x, y = (ALL_DAY_LANE + ALL_DAY_GAP) * b.lane).width(col * (b.to - b.from + 1) - 2.dp)
+                            .alpha(if (lift?.occurrence?.key == b.occurrence.key) 0.35f else 1f),
+                        drag = if (!movable) Modifier else Modifier.pointerInput(b, x, col) {
+                            holdAndDrag(
+                                onLift = { pos ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    lift = AllDayLift(b.occurrence, b, Moves.column(x.toPx() + pos.x, col.toPx(), days.size), x.toPx() + pos.x)
+                                },
+                                onMove = { pos -> lift?.fingerX = x.toPx() + pos.x },
+                                onEnd = { dropped ->
+                                    val l = lift
+                                    lift = null
+                                    if (dropped && l != null) {
+                                        val by = Moves.column(l.fingerX, col.toPx(), days.size) - l.grabColumn
+                                        if (by != 0) onDrop(Drop.AllDay(l.occurrence, by.toLong()))
+                                    }
+                                },
+                            )
+                        },
+                    )
+                }
+                // The lifted bar on the days it would cover.
+                lift?.let { l ->
+                    val by = with(LocalDensity.current) { Moves.column(l.fingerX, col.toPx(), days.size) } - l.grabColumn
+                    val from = (l.bar.from + by).coerceIn(0, days.size - 1)
+                    val to = (l.bar.to + by).coerceIn(0, days.size - 1)
+                    Ghost(l.occurrence, look, null, 0, Modifier.offset(x = col * from + 1.dp, y = (ALL_DAY_LANE + ALL_DAY_GAP) * l.bar.lane).width(col * (to - from + 1) - 2.dp).height(ALL_DAY_LANE))
                 }
                 strip.more.forEachIndexed { c, n ->
                     if (n > 0) {
@@ -302,10 +478,30 @@ private fun AllDayRow(days: List<LocalDate>, occurrences: List<Occurrence>, look
     }
 }
 
+/**
+ * The lifted event where it would land: its colour a little see-through, outlined and raised, its
+ * title and new start, as Google Calendar's phone app draws a dragged event.
+ */
 @Composable
-private fun AllDayChip(o: Occurrence, look: Look, onEvent: (Occurrence) -> Unit, modifier: Modifier) {
+private fun Ghost(o: Occurrence, look: Look, minute: Int?, length: Int, modifier: Modifier) {
+    val ink = LocalInk.current
     val bg = look.color(o)
-    Box(modifier.height(ALL_DAY_LANE).clip(RoundedCornerShape(3.dp)).background(bg).clickable { onEvent(o) }.padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+    Box(
+        modifier.shadow(6.dp, RoundedCornerShape(3.dp)).clip(RoundedCornerShape(3.dp)).background(bg.copy(alpha = 0.9f))
+            .border(1.5.dp, ink.text, RoundedCornerShape(3.dp)).padding(horizontal = 3.dp, vertical = 1.dp),
+        contentAlignment = if (minute == null) Alignment.CenterStart else Alignment.TopStart,
+    ) {
+        Column {
+            Text(o.title.ifBlank { "(no title)" }, style = chip(11, onColor(bg), lineHeight = 13.sp), maxLines = if (minute == null || length < 90) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (minute != null) Text(Format.time(java.time.LocalTime.of(minute / 60, minute % 60), look.h24), style = type(10, FontWeight.Medium, onColor(bg), lineHeight = 12.sp), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun AllDayChip(o: Occurrence, look: Look, onEvent: (Occurrence) -> Unit, modifier: Modifier, drag: Modifier = Modifier) {
+    val bg = look.color(o)
+    Box(modifier.height(ALL_DAY_LANE).clip(RoundedCornerShape(3.dp)).background(bg).clickable { onEvent(o) }.then(drag).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
         Text(o.title.ifBlank { "(no title)" }, style = type(11, FontWeight.Medium, onColor(bg)), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
