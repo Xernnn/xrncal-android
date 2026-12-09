@@ -326,6 +326,17 @@ fun EditorPreview() = Themed(dark = false) {
     EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, onShareText = {}, aids = EditorAids(emoji = true))
 }
 
+@Preview(name = "Editor, the last Friday", widthDp = 400, heightDp = 1000)
+@Composable
+fun LastFridayPreview() = Themed(dark = true) {
+    // Friday 25 December 2026, the fourth Friday and the last: the form offers both.
+    val state = EditorState(
+        EventDraft("Team lunch", false, LocalDate.of(2026, 12, 25), LocalTime.of(12, 0), LocalDate.of(2026, 12, 25), LocalTime.of(13, 0), ZONE, "FREQ=MONTHLY;BYDAY=-1FR", listOf(EventReminder(15)), "", ""),
+        "work",
+    )
+    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, onShareText = {})
+}
+
 @Preview(name = "Add", widthDp = 400, heightDp = 860)
 @Composable
 fun AddPreview() = Themed(dark = true) {

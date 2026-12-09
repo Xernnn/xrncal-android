@@ -54,6 +54,45 @@ class RepeatRulesTest {
     }
 
     @Test
+    fun aStartInTheMonthsLastWeekOffersTheFourthAndTheLastWeekday() {
+        val on = RepeatRules.MonthlyOn.entries
+        // Friday 25 December 2026 is the fourth Friday and the last: both, as Google Calendar offers them.
+        val fourthAndLast = LocalDate.parse("2026-12-25")
+        val choices = RepeatRules.monthlyChoices(fourthAndLast)
+        assertEquals(on, choices)
+        assertEquals(listOf("day 25", "the fourth Friday", "the last Friday"), choices.map { RepeatRules.monthlyLabel(it, fourthAndLast) })
+        val monthly = Repeat(Frequency.MONTHLY)
+        assertEquals("FREQ=MONTHLY;BYDAY=4FR", RepeatRules.rule(RepeatRules.withMonthlyOn(monthly, RepeatRules.MonthlyOn.NTH_WEEKDAY), fourthAndLast, false, hcm))
+        val last = RepeatRules.withMonthlyOn(monthly, RepeatRules.MonthlyOn.LAST_WEEKDAY)
+        val text = RepeatRules.rule(last, fourthAndLast, false, hcm)
+        assertEquals("FREQ=MONTHLY;BYDAY=-1FR", text)
+        // Read back, the form shows the last, and going back to the date drops it.
+        val read = RepeatRules.parse(text, fourthAndLast)!!
+        assertEquals(RepeatRules.MonthlyOn.LAST_WEEKDAY, RepeatRules.monthlyOn(read, fourthAndLast))
+        assertEquals("FREQ=MONTHLY", RepeatRules.rule(RepeatRules.withMonthlyOn(read, RepeatRules.MonthlyOn.DATE), fourthAndLast, false, hcm))
+        assertEquals("Every month on the last Friday", RepeatRules.describe(text, fourthAndLast))
+    }
+
+    @Test
+    fun theLastWeekdayIsOfferedOnlyInTheMonthsLastWeek() {
+        // Friday 18 December 2026, the third: the date and the third Friday.
+        val third = LocalDate.parse("2026-12-18")
+        assertEquals(listOf(RepeatRules.MonthlyOn.DATE, RepeatRules.MonthlyOn.NTH_WEEKDAY), RepeatRules.monthlyChoices(third))
+        assertEquals("the third Friday", RepeatRules.monthlyLabel(RepeatRules.MonthlyOn.NTH_WEEKDAY, third))
+        // Friday 22 January 2027, the fourth, with the 29th still to come: not the last, so no "last".
+        val fourth = LocalDate.parse("2027-01-22")
+        assertEquals(listOf(RepeatRules.MonthlyOn.DATE, RepeatRules.MonthlyOn.NTH_WEEKDAY), RepeatRules.monthlyChoices(fourth))
+        // Tuesday 29 December 2026, the fifth: no fifth in every month, so the last alone (as written before).
+        val fifth = LocalDate.parse("2026-12-29")
+        assertEquals(listOf(RepeatRules.MonthlyOn.DATE, RepeatRules.MonthlyOn.LAST_WEEKDAY), RepeatRules.monthlyChoices(fifth))
+        assertEquals(RepeatRules.MonthlyOn.LAST_WEEKDAY, RepeatRules.monthlyOn(Repeat(Frequency.MONTHLY, monthlyByWeekday = true), fifth))
+        // A "last" rule read for a start outside the last week stays choosable.
+        val read = RepeatRules.parse("FREQ=MONTHLY;BYDAY=-1FR", third)!!
+        assertEquals(RepeatRules.MonthlyOn.entries, RepeatRules.monthlyChoices(third, read))
+        assertEquals(RepeatRules.MonthlyOn.LAST_WEEKDAY, RepeatRules.monthlyOn(read, third))
+    }
+
+    @Test
     fun anEndDateIsThatDaysEndInTheEventsZone() {
         val r = Repeat(Frequency.DAILY, end = RepeatEnd(until = LocalDate.parse("2026-12-31")))
         assertEquals("FREQ=DAILY;UNTIL=20261231T165959Z", RepeatRules.rule(r, tue, false, hcm))

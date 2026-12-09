@@ -71,6 +71,45 @@ object RepeatRules {
         Preset.YEARLY -> Repeat(Frequency.YEARLY)
     }
 
+    /** What a monthly repeat falls on: the start's date, its nth weekday (BYDAY=4FR), or the month's last such weekday (-1FR). */
+    enum class MonthlyOn { DATE, NTH_WEEKDAY, LAST_WEEKDAY }
+
+    private fun nth(start: LocalDate) = (start.dayOfMonth - 1) / 7 + 1
+
+    /**
+     * The repeat form's monthly choices for a series starting on [start], as Google Calendar
+     * offers them: the date, then the nth weekday ("the fourth Friday") while every month has one
+     * (the first to the fourth), and "the last Friday" when the start is in the month's last seven
+     * days, so a fourth Friday that is also the last offers both. [current] keeps a "last" rule
+     * read for a start outside the last week choosable.
+     */
+    fun monthlyChoices(start: LocalDate, current: Repeat? = null): List<MonthlyOn> = buildList {
+        add(MonthlyOn.DATE)
+        if (nth(start) <= 4) add(MonthlyOn.NTH_WEEKDAY)
+        if (start.plusWeeks(1).month != start.month || current?.lastWeekday == true) add(MonthlyOn.LAST_WEEKDAY)
+    }
+
+    /** Which of [monthlyChoices] a monthly [r] is: a fifth weekday is written as the last (see [rule]). */
+    fun monthlyOn(r: Repeat, start: LocalDate): MonthlyOn = when {
+        !r.monthlyByWeekday -> MonthlyOn.DATE
+        r.lastWeekday || nth(start) == 5 -> MonthlyOn.LAST_WEEKDAY
+        else -> MonthlyOn.NTH_WEEKDAY
+    }
+
+    /** [r] falling [on] that day of the month. */
+    fun withMonthlyOn(r: Repeat, on: MonthlyOn): Repeat =
+        r.copy(monthlyByWeekday = on != MonthlyOn.DATE, lastWeekday = on == MonthlyOn.LAST_WEEKDAY)
+
+    /** "day 27", "the fourth Friday", "the last Friday". */
+    fun monthlyLabel(on: MonthlyOn, start: LocalDate, locale: Locale = Locale.ENGLISH): String {
+        val weekday = start.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+        return when (on) {
+            MonthlyOn.DATE -> "day ${start.dayOfMonth}"
+            MonthlyOn.NTH_WEEKDAY -> "the ${listOf("first", "second", "third", "fourth").getOrElse(nth(start) - 1) { "last" }} $weekday"
+            MonthlyOn.LAST_WEEKDAY -> "the last $weekday"
+        }
+    }
+
     /** The RRULE for [r], for a series starting on [start]. */
     fun rule(r: Repeat, start: LocalDate, allDay: Boolean, zone: ZoneId): String = buildString {
         append("FREQ=").append(r.frequency.name)
@@ -285,13 +324,7 @@ object RepeatRules {
                 r.weekdays.size == 7 -> " on every day"
                 else -> " on " + DayOfWeek.entries.filter { it in r.weekdays }.joinToString(", ") { it.getDisplayName(TextStyle.SHORT, locale) }
             }
-            Frequency.MONTHLY -> if (r.monthlyByWeekday) {
-                val nth = (start.dayOfMonth - 1) / 7 + 1
-                val ord = if (r.lastWeekday) "last" else listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
-                " on the $ord ${start.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}"
-            } else {
-                " on day ${start.dayOfMonth}"
-            }
+            Frequency.MONTHLY -> " on " + monthlyLabel(monthlyOn(r, start), start, locale)
             Frequency.YEARLY -> " on ${start.dayOfMonth} ${start.month.getDisplayName(TextStyle.SHORT, locale)}"
             Frequency.DAILY -> ""
         }
