@@ -232,4 +232,19 @@ class EditsTest {
         assertEquals("End before start", draft("x", "2026-11-26", "10:00", "09:00").problem())
         assertNull(draft("x", "2026-11-26", "09:00", "09:00").problem())
     }
+
+    @Test
+    fun aLastFridaySeriesMovedToAnotherFridayTakesThatFridaysPlace() {
+        val last = ics(vevent("UID:f-1", "SUMMARY:Review", "RRULE:FREQ=MONTHLY;BYDAY=-1FR;COUNT=3", "DTSTART;TZID=Australia/Sydney:20261225T090000", "DTEND;TZID=Australia/Sydney:20261225T100000"))
+        val occ = expand(last, "2026-12-25", "2026-12-25", sydney).single()
+        val d = Edits.draftOf(ParsedResource.parse(last, sydney), occ, sydney)
+        val text = Edits.update(last, occ, d.copy(startDate = LocalDate.parse("2026-12-11"), endDate = LocalDate.parse("2026-12-11")), Scope.ALL, now)
+        // It kept -1FR under DTSTART 11 December, a date its own rule skips (other programs show it).
+        assertTrue(text, text.contains("RRULE:FREQ=MONTHLY;BYDAY=2FR;COUNT=3\r\n"))
+        assertTrue(text, text.contains("DTSTART;TZID=Australia/Sydney:20261211T090000\r\n"))
+        assertEquals(
+            listOf("2026-12-11", "2027-01-08", "2027-02-12"),
+            expand(text, "2026-12-01", "2027-03-31", sydney).map { it.firstDay.toString() },
+        )
+    }
 }

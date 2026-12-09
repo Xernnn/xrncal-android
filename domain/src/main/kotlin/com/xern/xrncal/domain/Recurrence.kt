@@ -19,7 +19,10 @@ import org.dmfs.rfc5545.recur.RecurrenceRule
  *
  * Expansion runs on wall-clock times: a weekly 09:00 is 09:00 every week where it lives, whatever
  * the zone's offset does in between. The caller turns each wall-clock start into an instant.
- * lib-recur counts DTSTART as the first date even when the rule wouldn't produce it (RFC 5545 3.8.5.3).
+ * lib-recur, as rrule.js on the laptop, gives only the dates the rule makes: a DTSTART the rule
+ * wouldn't produce is not one of them, though RFC 5545 3.8.5.3 (and Google, Apple, Thunderbird)
+ * count it; only a rule given up on shows its DTSTART, alone. So the editors never write such a
+ * start (RepeatRules.monthlyWeekdayFor).
  */
 object Recurrence {
     const val MAX_RULE_LENGTH = 512
