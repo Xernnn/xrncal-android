@@ -15,11 +15,24 @@ import java.util.Locale
  * occurrences the views read, without the calendars Widget options leave off.
  */
 object WidgetData {
-    /** How far ahead the agenda widget looks, as One Calendar's. */
+    /** How far ahead the agenda widget looks by default, as One Calendar's. */
     const val AGENDA_DAYS = 14L
 
-    /** The most rows the agenda widget holds (days and events), so a busy fortnight stays light. */
+    /** The lengths Widget options offer for the agenda, in days. */
+    val AGENDA_CHOICES = listOf(7, 14, 30)
+
+    /** The most rows the agenda widget holds (days and events) over [AGENDA_DAYS], so a busy fortnight stays light. */
     const val AGENDA_ROWS = 80
+
+    /** A stored length taken as one of [AGENDA_CHOICES]: the default for anything else. */
+    fun agendaDays(stored: Int): Int = stored.takeIf { it in AGENDA_CHOICES } ?: AGENDA_DAYS.toInt()
+
+    /**
+     * The most rows an agenda of [days] days holds: [AGENDA_ROWS] a fortnight, as many a day over
+     * a month (171 rows over 30 days), never fewer than [AGENDA_ROWS], so a week keeps all of a
+     * busy one.
+     */
+    fun agendaRows(days: Int): Int = maxOf(AGENDA_ROWS, AGENDA_ROWS * days / AGENDA_DAYS.toInt())
 
     private val L = Locale.ENGLISH
 
