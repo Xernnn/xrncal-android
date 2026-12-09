@@ -50,6 +50,24 @@ class ReminderChannelsTest {
     }
 
     @Test
+    fun aReminderRingingBeforeTheChannelsAreMadeLeavesTheOldChannelForTheOthers() {
+        assertFalse(ReminderChannels.plan(listOf(work to "Work"), mapOf(ReminderChannels.LEGACY to "Reminders"), prune = false).dropLegacy)
+        // Updated from 1.2.4 with the old channel made quiet; a Work reminder rings before the app is opened.
+        notes.createNotificationChannel(NotificationChannel(ReminderChannels.LEGACY, "Reminders", NotificationManager.IMPORTANCE_LOW).apply { enableVibration(false) })
+        ReminderNotes.channel(context, work, "Work")
+        assertEquals(NotificationManager.IMPORTANCE_LOW, notes.getNotificationChannel(ReminderChannels.id(work)).importance)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, notes.getNotificationChannel(ReminderChannels.LEGACY)?.importance)
+        // Then the app opens: the other calendars take the old channel's settings too, and it goes.
+        ReminderNotes.keepChannels(context, calendars)
+        for ((id, _) in calendars) {
+            val c = notes.getNotificationChannel(ReminderChannels.id(id))
+            assertEquals(NotificationManager.IMPORTANCE_LOW, c.importance)
+            assertFalse(c.shouldVibrate())
+        }
+        assertEquals(null, notes.getNotificationChannel(ReminderChannels.LEGACY))
+    }
+
+    @Test
     fun anUpdatedPhonesCalendarsRingAsTheOldChannelWasSet() {
         // 1.2.4's channel, which the owner had made quiet and without vibration.
         notes.createNotificationChannel(NotificationChannel(ReminderChannels.LEGACY, "Reminders", NotificationManager.IMPORTANCE_LOW).apply { enableVibration(false) })
