@@ -66,9 +66,14 @@ class ReminderPlanner(
 
     private fun anchor(o: Occurrence): Long = Reminders.anchor(o.start, o.allDay, o.firstDay, zone()).toEpochMilli()
 
+    /**
+     * The dates the reminders come from: every calendar's, shown in the views or hidden by the
+     * filter, as One Calendar keeps ringing for a hidden calendar (up to 1.4.0 hiding one silenced
+     * it); the holiday calendars have no alarms.
+     */
     private suspend fun upcoming(now: Instant): List<Occurrence> {
         val today = now.atZone(zone()).toLocalDate()
-        return events.occurrences(today.minusDays(1), today.plusDays(LOOK_AHEAD_DAYS)).filter { HolidayCalendar.of(it.calendarId) == null }
+        return events.occurrences(today.minusDays(1), today.plusDays(LOOK_AHEAD_DAYS), onlyShown = false).filter { HolidayCalendar.of(it.calendarId) == null }
     }
 
     /** Sets the alarm for the soonest reminder not yet rung; returns its time, or null for none. */
