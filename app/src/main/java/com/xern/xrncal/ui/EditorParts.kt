@@ -166,7 +166,7 @@ fun RepeatForm(state: EditorState, onPickUntil: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Dropdown(unitName(r.frequency, r.interval), Frequency.entries.map { unitName(it, r.interval) }, Modifier.width(140.dp)) { i ->
             val f = Frequency.entries[i]
-            set(r.copy(frequency = f, weekdays = if (f == Frequency.WEEKLY) setOf(state.startDate.dayOfWeek) else emptySet(), monthlyByWeekday = false))
+            set(r.copy(frequency = f, weekdays = if (f == Frequency.WEEKLY) setOf(state.startDate.dayOfWeek) else emptySet(), monthlyByWeekday = false, lastWeekday = false))
         }
     }
     if (r.frequency == Frequency.WEEKLY) {
@@ -190,11 +190,13 @@ fun RepeatForm(state: EditorState, onPickUntil: () -> Unit) {
         }
     }
     if (r.frequency == Frequency.MONTHLY) {
-        val nth = (state.startDate.dayOfMonth - 1) / 7 + 1
-        val ord = if (r.lastWeekday) "last" else listOf("first", "second", "third", "fourth", "last").getOrElse(nth - 1) { "last" }
-        val choices = listOf("day ${state.startDate.dayOfMonth}", "the $ord ${state.startDate.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}")
+        // The date, the nth weekday, and the last weekday when the start is in the month's last week.
+        val choices = RepeatRules.monthlyChoices(state.startDate, r)
+        val labels = choices.map { RepeatRules.monthlyLabel(it, state.startDate) }
         FormRow("on") {
-            Dropdown(choices[if (r.monthlyByWeekday) 1 else 0], choices, Modifier.weight(1f)) { i -> set(r.copy(monthlyByWeekday = i == 1)) }
+            Dropdown(RepeatRules.monthlyLabel(RepeatRules.monthlyOn(r, state.startDate), state.startDate), labels, Modifier.weight(1f)) { i ->
+                set(RepeatRules.withMonthlyOn(r, choices[i]))
+            }
         }
     }
     val ends = listOf("never", "on date", "after")

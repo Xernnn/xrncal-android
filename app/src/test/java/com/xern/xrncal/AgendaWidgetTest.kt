@@ -124,6 +124,40 @@ class AgendaWidgetTest {
     }
 
     @Test
+    fun theAgendaShowsTheDaysPickedInWidgetOptions() {
+        // An exam 19 days ahead, past the fortnight.
+        val events = fortnight + timed("Exam", "uni", "2026-12-15", "09:00", "11:00")
+        fun shown(days: Int) = days(draw("agenda-$days-days", input(dark.copy(widgetDays = days), events), h = 560)).map { it.substringBefore(":") }
+        assertEquals(listOf("THU 26 18/10", "FRI 27 19/10", "SAT 28 20/10"), shown(7))
+        assertEquals(listOf("THU 26 18/10", "FRI 27 19/10", "SAT 28 20/10", "WED 9 1/11"), shown(14))
+        assertEquals(listOf("THU 26 18/10", "FRI 27 19/10", "SAT 28 20/10", "WED 9 1/11", "TUE 15 7/11"), shown(30))
+    }
+
+    @Test
+    fun aFullMonthStaysWellUnderWhatAWidgetUpdateCanCarry() {
+        // Three events every day for 30 days, each with a place: the 171 rows a month holds.
+        val busy = (0L until 30L).flatMap { d ->
+            val day = thursday.plusDays(d).toString()
+            listOf(timed("Standup $d", "work", day, "09:00", "09:30", place = "Room 4"), timed("Lecture $d", "uni", day, "11:00", "13:00", place = "Building 11"), timed("Gym $d", "gym", day, "17:30", "18:30"))
+        }
+        fun bytes(days: Int): Int {
+            val parcel = android.os.Parcel.obtain()
+            try {
+                Widgets.agenda(context, input(dark.copy(widgetDays = days), busy, now = "2026-11-26T00:00:00Z"), clicks = true).writeToParcel(parcel, 0)
+                return parcel.dataSize()
+            } finally {
+                parcel.recycle()
+            }
+        }
+        val fortnight = bytes(14)
+        val month = bytes(30)
+        println("agenda widget update: 14 days $fortnight bytes, 30 days $month bytes")
+        assertTrue("$fortnight < $month", fortnight < month)
+        // Android refuses a widget update over about 1 MB (the binder's buffer, shared with the rest of the app).
+        assertTrue("$month", month < 400_000)
+    }
+
+    @Test
     fun anEmptyDayIsLeftOut() {
         // Sunday 22 November: a trip over two days (the second the full moon, 15/10), rent on Friday.
         val events = listOf(allDay("Trip", "fun", "2026-11-22", "2026-11-23"), allDay("Pay rent", "bills", "2026-11-27"))

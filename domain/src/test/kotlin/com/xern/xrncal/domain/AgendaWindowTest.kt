@@ -12,7 +12,8 @@ class AgendaWindowTest {
     /** One day with events a week, from [first] to [last]. */
     private fun weekly(first: String, last: String) = generateSequence(d(first)) { it.plusWeeks(1) }.takeWhile { !it.isAfter(d(last)) }.toList()
 
-    private fun AgendaWindow.next(first: Int, last: Int, rows: Int, days: List<LocalDate>) = next(first, last, rows, days.firstOrNull(), days.lastOrNull())
+    private fun AgendaWindow.next(first: Int, last: Int, rows: Int, days: List<LocalDate>, earlier: LocalDate? = null, later: LocalDate? = null) =
+        next(first, last, rows, days.firstOrNull(), days.lastOrNull(), earlier, later)
 
     @Test
     fun theListLoadsSixMonthsMoreAsItsEndComesIntoView() {
@@ -51,6 +52,34 @@ class AgendaWindowTest {
         val ahead = AgendaWindow(d("2026-12-03"), to = d("2027-12-03"))
         val upToMarch = weekly("2026-12-03", "2027-03-01")
         assertSame(ahead, ahead.next(first = 20, last = 30, rows = 31, days = upToMarch))
+    }
+
+    @Test
+    fun anEmptyHalfYearDoesntEndTheListWhenThereAreEventsFurtherOn() {
+        // Read to 3 December 2027 with nothing after March: the end was empty.
+        val ahead = AgendaWindow(d("2026-12-03"), to = d("2027-12-03"))
+        val upToMarch = weekly("2026-12-03", "2027-03-01")
+        assertEquals(true, ahead.emptyAfter(upToMarch.last()))
+        // The next day with events is a renewal on 14 March 2030: the end reads to six months past it.
+        val on = ahead.next(first = 20, last = 30, rows = 31, days = upToMarch, later = d("2030-03-14"))
+        assertEquals(d("2030-09-14"), on.to)
+        assertEquals(false, on.emptyAfter(d("2030-03-14")))
+        // The same at the top: nothing from June to 9 December 2026, a trip on 1 May 2024 before it.
+        val back = AgendaWindow(d("2026-12-03"), from = d("2026-06-03"))
+        val sinceDecember = weekly("2026-12-10", "2027-06-03")
+        assertEquals(true, back.emptyBefore(sinceDecember.first()))
+        assertEquals(d("2023-11-01"), back.next(first = 0, last = 12, rows = 100, days = sinceDecember, earlier = d("2024-05-01")).from)
+        // A day found beyond an end that wasn't empty changes nothing: the step is six months.
+        val full = AgendaWindow(d("2026-12-03"), to = d("2027-12-03"))
+        assertEquals(d("2028-06-03"), full.next(first = 20, last = 30, rows = 31, days = weekly("2026-12-03", "2027-12-01"), later = d("2031-01-01")).to)
+    }
+
+    @Test
+    fun anEndReachesNoFurtherThanAHundredYears() {
+        val w = AgendaWindow(d("2026-12-03"), to = d("2027-12-03"))
+        val far = w.next(first = 20, last = 30, rows = 31, days = weekly("2026-12-03", "2027-03-01"), later = d("2126-09-01"))
+        assertEquals(d("2126-12-03"), far.to)
+        assertEquals(d("1926-12-03") to d("2126-12-03"), w.oldest to w.newest)
     }
 
     @Test

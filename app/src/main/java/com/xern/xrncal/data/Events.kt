@@ -125,6 +125,31 @@ class EventRepository(
         out
     }
 
+    /**
+     * The nearest day with events of the shown calendars after [day] (before it, with [back]), up
+     * to [limit]: where the List view reads on to past an empty half-year. Looked for a year out,
+     * then two, four and so on, so a gap of decades takes a few reads and a near day costs one.
+     */
+    suspend fun dayWithEvents(day: LocalDate, back: Boolean, limit: LocalDate): LocalDate? {
+        var edge = day
+        var years = 1L
+        while (if (back) edge.isAfter(limit) else edge.isBefore(limit)) {
+            if (back) {
+                val lo = maxOf(limit, edge.minusYears(years))
+                val hi = edge.minusDays(1)
+                occurrences(lo, hi).maxOfOrNull { minOf(it.lastDay, hi) }?.let { return it }
+                edge = lo
+            } else {
+                val lo = edge.plusDays(1)
+                val hi = minOf(limit, edge.plusYears(years))
+                occurrences(lo, hi).minOfOrNull { maxOf(it.firstDay, lo) }?.let { return it }
+                edge = hi
+            }
+            years *= 2
+        }
+        return null
+    }
+
     private fun holiday(h: HolidayCalendar, d: com.xern.xrncal.domain.Holiday, z: ZoneId) = Occurrence(
         resourceId = "${h.id}|${d.date}", calendarId = h.id, uid = "${h.id}-${d.date}", recurrenceId = null,
         title = d.title, location = "", notes = d.notes, allDay = true,

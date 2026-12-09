@@ -326,10 +326,43 @@ fun EditorPreview() = Themed(dark = false) {
     EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, onShareText = {}, aids = EditorAids(emoji = true))
 }
 
+@Preview(name = "Editor, the last Friday", widthDp = 400, heightDp = 1000)
+@Composable
+fun LastFridayPreview() = Themed(dark = true) {
+    // Friday 25 December 2026, the fourth Friday and the last: the form offers both.
+    val state = EditorState(
+        EventDraft("Team lunch", false, LocalDate.of(2026, 12, 25), LocalTime.of(12, 0), LocalDate.of(2026, 12, 25), LocalTime.of(13, 0), ZONE, "FREQ=MONTHLY;BYDAY=-1FR", listOf(EventReminder(15)), "", ""),
+        "work",
+    )
+    EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, onShareText = {})
+}
+
 @Preview(name = "Add", widthDp = 400, heightDp = 860)
 @Composable
 fun AddPreview() = Themed(dark = true) {
     EditorScreen(EditorState(newDraft(TODAY, null, NOW, ZONE, 60, Reminders.ONE_CALENDAR_DEFAULTS.forNew(false)), "home"), true, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onCopy = {})
+}
+
+/** Made-up templates: what the add screen offers under its subject. */
+private val TEMPLATES = listOf(
+    com.xern.xrncal.domain.EventTemplate("🏋️ Gym", "family", false, 75, location = "Made-up Gym"),
+    com.xern.xrncal.domain.EventTemplate("Team lunch", "work", false, 60, color = 0xFFF09300.toInt()),
+    com.xern.xrncal.domain.EventTemplate("Giỗ (made up)", "family", true, days = 1),
+    com.xern.xrncal.domain.EventTemplate("Dentist", "home", false, 30),
+)
+
+@Preview(name = "Add, templates", widthDp = 400, heightDp = 860)
+@Composable
+fun AddTemplatesPreview() = Themed(dark = true) {
+    EditorScreen(EditorState(newDraft(TODAY, null, NOW, ZONE, 60, Reminders.ONE_CALENDAR_DEFAULTS.forNew(false)), "home"), true, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onCopy = {}, templates = TEMPLATES, onSaveTemplate = {})
+}
+
+@Preview(name = "Add, from a template", widthDp = 400, heightDp = 860)
+@Composable
+fun FromTemplatePreview() = Themed(dark = true) {
+    val state = EditorState(newDraft(TODAY, null, NOW, ZONE, 60, Reminders.ONE_CALENDAR_DEFAULTS.forNew(false)), "home")
+    state.takeTemplate(TEMPLATES[1], CALENDARS.map { it.id })
+    EditorScreen(state, true, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onCopy = {}, templates = TEMPLATES, onSaveTemplate = {})
 }
 
 @Preview(name = "Add, typed date", widthDp = 400, heightDp = 860)

@@ -2,6 +2,8 @@ package com.xern.xrncal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -204,6 +207,24 @@ class EditorState(draft: EventDraft, calendarId: String) {
         }
     }
 
+    /** A template picked for a new event: its title, calendar (when it can take events), kind, length, place, colour and reminders, at the start chosen. */
+    fun takeTemplate(t: com.xern.xrncal.domain.EventTemplate, calendars: List<String>) {
+        val d = com.xern.xrncal.domain.EventTemplates.apply(t, draft())
+        title = d.title
+        entry = null
+        entryBase = null
+        if (t.calendarId in calendars) calendarId = t.calendarId
+        allDay = d.allDay
+        endDate = d.endDate
+        endTime = d.endTime
+        location = d.location
+        color = d.color
+        reminders = d.reminders
+    }
+
+    /** The event as a template, in the calendar it is in. */
+    fun template(): com.xern.xrncal.domain.EventTemplate = com.xern.xrncal.domain.EventTemplates.of(draft(), calendarId)
+
     /** Whether anything differs from what the editor opened with. */
     fun changed(): Boolean = calendarId != initialCalendar || draft() != initial.copy(rrule = initial.rrule?.let { RepeatRules.fitUntil(it, initial.allDay, initial.zone) })
 
@@ -249,6 +270,10 @@ fun EditorScreen(
     onKeepMine: () -> Unit = {},
     onKeepTheirs: () -> Unit = {},
     aids: EditorAids = EditorAids(),
+    /** The templates a new event can start from, under its subject. */
+    templates: List<com.xern.xrncal.domain.EventTemplate> = emptyList(),
+    onSaveTemplate: (() -> Unit)? = null,
+    onRemoveTemplate: (com.xern.xrncal.domain.EventTemplate) -> Unit = {},
 ) {
     val ink = LocalInk.current
     val cal = calendars.firstOrNull { it.id == state.calendarId }
@@ -265,7 +290,7 @@ fun EditorScreen(
         Row(Modifier.fillMaxWidth().background(bar).statusBarsPadding().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(Icons.Filled.Close, onCancel, fg, "Cancel")
             Text(if (adding) "Add" else "Edit", style = type(20, FontWeight.SemiBold, fg), modifier = Modifier.padding(start = 8.dp).weight(1f))
-            if (onCopy != null || onShare != null) {
+            if (onCopy != null || onShare != null || onSaveTemplate != null) {
                 Box {
                     BarIcon(Icons.Filled.MoreVert, { menu = true }, fg, "More")
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -280,6 +305,10 @@ fun EditorScreen(
                         if (onShare != null) DropdownMenuItem(text = { Text("Share as .ics", style = type(15)) }, onClick = {
                             menu = false
                             onShare()
+                        })
+                        if (onSaveTemplate != null && state.savedTitle.isNotBlank()) DropdownMenuItem(text = { Text("Save as template", style = type(15)) }, onClick = {
+                            menu = false
+                            onSaveTemplate()
                         })
                     }
                 }
@@ -305,6 +334,11 @@ fun EditorScreen(
                         Spacer(Modifier.width(10.dp))
                     }
                     Field(state.title, { state.typeTitle(it, if (adding) aids.entry else null, aids.eventMinutes) }, Modifier.weight(1f), onFocus = { titleFocus = it })
+                }
+                // A new event starts from a template: all of them under an empty subject, those it starts with as it is typed.
+                if (adding && !locked) {
+                    val shown = if (state.title.isBlank()) templates else com.xern.xrncal.domain.EventTemplates.matching(templates, state.title).filter { it.title != state.title }
+                    TemplateChips(shown, calendars, onPick = { state.takeTemplate(it, calendars.map { c -> c.id }) }, onRemove = onRemoveTemplate)
                 }
                 // "Saved as …": the title without the date and time typed into it (the laptop's).
                 state.entry?.let { e -> Text("Saved as \u201c${e.title}\u201d", style = type(13, color = ink.muted), modifier = Modifier.padding(start = 20.dp, top = 4.dp)) }
@@ -403,6 +437,49 @@ fun EditorScreen(
             state.title = com.xern.xrncal.domain.TitleEmoji.withoutLeading(state.title).trimStart()
             emojiOpen = false
         }, onDismiss = { emojiOpen = false })
+    }
+}
+
+/** The templates as chips in their colours: a tap starts the event from one, a long press offers to delete it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun TemplateChips(templates: List<com.xern.xrncal.domain.EventTemplate>, calendars: List<CalendarInfo>, onPick: (com.xern.xrncal.domain.EventTemplate) -> Unit, onRemove: (com.xern.xrncal.domain.EventTemplate) -> Unit) {
+    val ink = LocalInk.current
+    if (templates.isEmpty()) return
+    var removing by remember { mutableStateOf<com.xern.xrncal.domain.EventTemplate?>(null) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (t in templates) {
+            val color = t.color ?: calendars.firstOrNull { it.id == t.calendarId }?.color
+            Row(
+                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(ink.field)
+                    .combinedClickable(onLongClick = { removing = t }) { onPick(t) }
+                    .semantics { contentDescription = "Template " + t.title }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (color != null) {
+                    Swatch(Color(color), 10.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(t.title, style = type(14, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+            }
+        }
+    }
+    removing?.let { t ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(t.title, style = type(18, FontWeight.SemiBold, ink.text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemove(t)
+                    removing = null
+                }) { Text("Delete template", style = type(14, FontWeight.Medium, ink.warn)) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
+        )
     }
 }
 
