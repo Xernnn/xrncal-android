@@ -126,9 +126,8 @@ class Subscriptions(
                 return 0
             }
             val entries = Feeds.entries(text, id, zone()) ?: throw FeedFailure(200, OkFeeds.NOT_CALENDAR)
-            // Unsubscribed while it was being fetched: nothing to put back.
-            if (store.calendar(id) == null) return 0
-            store.replaceFeed(id, rows(id, entries))
+            // Unsubscribed while it was being fetched: nothing to put back (checked in the write's own step).
+            if (!store.replaceFeed(id, rows(id, entries))) return 0
             store.calendar(id)?.let { store.putCalendar(it.copy(ctag = hash, refreshedAt = now, lastError = null)) }
             return entries.size
         } catch (e: CancellationException) {

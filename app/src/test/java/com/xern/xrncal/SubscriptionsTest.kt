@@ -197,6 +197,18 @@ class SubscriptionsTest {
     }
 
     @Test
+    fun aFeedRemovedWhileItWasFetchedLeavesNoEventsBehind() = runBlocking {
+        served[link] = feed(match("m1@example.com", "Home game", "2026-12-06"))
+        graph.subscribe(link, "")
+        val id = theFeed().id
+        val rows = store.inCalendar(id)
+        graph.unsubscribe(id)
+        // The refresh's write, landing after the remove.
+        assertEquals(false, store.replaceFeed(id, rows))
+        assertTrue(store.everything().none { it.calendarId == id })
+    }
+
+    @Test
     fun signingOutKeepsTheSubscriptionsAndRemoveTakesOne() = runBlocking {
         account.address = "https://dav.example/alex/"
         account.user = "alex"
