@@ -243,6 +243,98 @@ fun WeekDragPreview() = Themed(dark = true) {
     }
 }
 
+/** A week or a day mid-drag, the hours from midnight: [lift] as a long press makes it, [x] and [y] dp into the hours' frame. */
+@Composable
+private fun Held(days: List<LocalDate>, events: List<Occurrence>, scroll: Int = 0, lift: (at: (Float, Float) -> androidx.compose.ui.geometry.Offset, dp: Float) -> Lift) = Themed(dark = true) {
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    Column(Modifier.fillMaxSize()) {
+        if (days.size == 1) Bar("Wednesday 25", "November") else Bar("November", "week 48")
+        TimeGridPage(days, events, look(), NOW, {}, { _, _ -> }, androidx.compose.foundation.rememberScrollState(scroll), 40.dp, onDrop = {}, lifted = lift({ x, y -> androidx.compose.ui.geometry.Offset(x * density, y * density) }, density))
+    }
+}
+
+private val WEEK_48 = (0L until 7L).map { LocalDate.of(2026, 11, 23).plusDays(it) }
+private const val WEEK_COL = (400f - 30f) / 7f
+
+private fun event(title: String) = EVENTS.first { it.title == title }
+
+/** Lunch held by its bottom edge, its end dragged from 13:00 to 14:30. */
+@Preview(name = "Week, an end dragged", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekResizePreview() = Held(WEEK_48, between(WEEK_48.first(), WEEK_48.last())) { at, dp ->
+    val lunch = event("Lunch with Sam")
+    Lift(lunch, 2, lunch.firstDay, 12 * 60, 60, -4f * dp, at(2.5f * WEEK_COL, 14.5f * 40f - 4f), edge = true)
+}
+
+/** The same in the day view, down to midnight. */
+@Preview(name = "Day, an end dragged to midnight", widthDp = 400, heightDp = 1120)
+@Composable
+fun DayResizePreview() = LocalDate.of(2026, 11, 25).let { day ->
+    Held(listOf(day), between(day, day)) { at, dp ->
+        Lift(event("Lunch with Sam"), 0, day, 12 * 60, 60, -4f * dp, at(120f, 24 * 40f + 3f), edge = true)
+    }
+}
+
+/** Lunch dragged up to Thursday of a strip that has events. */
+@Preview(name = "Week, to the strip", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekToStripPreview() = Held(WEEK_48, between(WEEK_48.first(), WEEK_48.last()) + BUSY_DAY.take(2)) { at, dp ->
+    val lunch = event("Lunch with Sam")
+    Lift(lunch, 2, lunch.firstDay, 12 * 60, 60, 11f * dp, at(3.5f * WEEK_COL, -12f))
+}
+
+/** The same in a week with no all-day events: a line for it, over the first hour. */
+@Preview(name = "Week, to an empty strip", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekToEmptyStripPreview() = Held(WEEK_48, between(WEEK_48.first(), WEEK_48.last()).filter { !it.allDay }) { at, dp ->
+    val lunch = event("Lunch with Sam")
+    Lift(lunch, 2, lunch.firstDay, 12 * 60, 60, 11f * dp, at(3.5f * WEEK_COL, -12f))
+}
+
+/** An all-day event dragged from the strip to Thursday at 10:00, an hour long. */
+@Preview(name = "Week, from the strip", widthDp = 400, heightDp = 860)
+@Composable
+fun WeekFromStripPreview() = (between(WEEK_48.first(), WEEK_48.last()) + BUSY_DAY.take(2)).let { events ->
+    Held(WEEK_48, events) { at, dp ->
+        val o = BUSY_DAY.first()
+        val bar = com.xern.xrncal.domain.DayLayout.allDayStrip(WEEK_48, events, false).bars.first { it.occurrence == o }
+        Lift(o, 2, LocalDate.of(2026, 11, 25), 0, 60, 11f * dp, at(3.5f * WEEK_COL, 10 * 40f + 11f), bar = bar)
+    }
+}
+
+/** The same in the day view. */
+@Preview(name = "Day, from the strip", widthDp = 400, heightDp = 860)
+@Composable
+fun DayFromStripPreview() = LocalDate.of(2026, 11, 25).let { day ->
+    val events = between(day, day) + BUSY_DAY.take(2)
+    Held(listOf(day), events) { at, dp ->
+        val bar = com.xern.xrncal.domain.DayLayout.allDayStrip(listOf(day), events, false).bars.first()
+        Lift(bar.occurrence, 0, day, 0, 60, 11f * dp, at(120f, 10 * 40f + 11f), bar = bar)
+    }
+}
+
+/** The month with an event held: [title] lifted by [day], the finger [x] and [y] dp from the first day's corner. */
+@Composable
+private fun MonthHeld(title: String, day: String, x: Float, y: Float, dark: Boolean) = Themed(dark = dark) {
+    val ym = YearMonth.of(2026, 11)
+    val grid = MonthLayout.weeks(ym, DayOfWeek.MONDAY)
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    Column(Modifier.fillMaxSize()) {
+        Bar("November")
+        MonthPage(ym, DayOfWeek.MONDAY, between(grid.first().first(), grid.last().last()), look(), {}, {}, onDrop = {}, lifted = MonthLift(event(title), LocalDate.parse(day), androidx.compose.ui.geometry.Offset(x * density, y * density)))
+    }
+}
+
+/** Quarterly review (Wednesday 18) dragged to Friday 13. */
+@Preview(name = "Month, an event dragged", widthDp = 400, heightDp = 860)
+@Composable
+fun MonthDragPreview() = MonthHeld("Quarterly review", "2026-11-18", 4.5f * 375f / 7f, 320f, dark = true)
+
+/** The trip to Huế (Saturday 28 to Monday 30) dragged a week back by its Sunday, over two weeks' rows. */
+@Preview(name = "Month, a trip dragged", widthDp = 400, heightDp = 860)
+@Composable
+fun MonthTripDragPreview() = MonthHeld("Trip to Huế", "2026-11-29", 6.5f * 375f / 7f, 440f, dark = false)
+
 @Preview(name = "Week, mùng 1", widthDp = 400, heightDp = 860)
 @Composable
 fun WeekMoonPreview() = Themed(dark = true) {

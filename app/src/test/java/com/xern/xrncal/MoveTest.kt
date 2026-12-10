@@ -8,9 +8,12 @@ import com.xern.xrncal.data.Settings
 import com.xern.xrncal.domain.ClockMinutes
 import com.xern.xrncal.domain.Edits
 import com.xern.xrncal.domain.EventDraft
+import com.xern.xrncal.domain.EventReminder
 import com.xern.xrncal.domain.Moves
 import com.xern.xrncal.domain.Occurrence
+import com.xern.xrncal.domain.Reminders
 import com.xern.xrncal.domain.Scope
+import com.xern.xrncal.ui.Drop
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -96,6 +99,50 @@ class MoveTest {
         assertEquals(emptyList<Occurrence>(), day("2026-11-24"))
     }
 
+    /** [d] saved as the app saves a drop: an all-day event given a time is 45 minutes long. */
+    private fun drop(d: Drop, scope: Scope = Scope.ALL) =
+        runBlocking { events.move(d.occurrence, scope) { d.change(it, zone, 45, Reminders.Defaults(timed = 10, allDay = 900)) } }
+
+    private fun all(from: String, to: String) = runBlocking {
+        events.occurrences(LocalDate.parse(from), LocalDate.parse(to)).filter { it.calendarId == "cal" }
+            .map { o -> Triple(o.start.atZone(zone).toLocalDateTime().toString(), o.end.atZone(zone).toLocalDateTime().toString(), o.reminders?.map { it.minutesBefore }) }
+    }
+
+    @Test
+    fun aDraggedEndIsSavedAndUndone() = runBlocking {
+        calendar()
+        events.create("cal", draft("Standup", "2026-11-02", "FREQ=WEEKLY;COUNT=2"))
+        val before = store.everything().single().ics
+        val undo = drop(Drop.End(day("2026-11-09").single(), LocalDate.parse("2026-11-09"), 11 * 60), Scope.THIS)!!
+        assertEquals(listOf("2026-11-02T09:30", "2026-11-09T11:00"), all("2026-11-01", "2026-11-30").map { it.second })
+        events.undo(undo)
+        assertEquals(before, store.everything().single().ics)
+    }
+
+    @Test
+    fun anEventGoesUpToTheStripAndUndoBringsItsTimeAndReminderBack() = runBlocking {
+        calendar()
+        events.create("cal", draft("Dentist", "2026-11-24").copy(reminders = listOf(EventReminder(30))))
+        val before = all("2026-11-01", "2026-11-30")
+        assertEquals(listOf(Triple("2026-11-24T09:00", "2026-11-24T09:30", listOf(30))), before)
+        val undo = drop(Drop.ToAllDay(day("2026-11-24").single(), LocalDate.parse("2026-11-24"), LocalDate.parse("2026-11-25")))!!
+        assertEquals(listOf(Triple("2026-11-25T00:00", "2026-11-26T00:00", listOf(900))), all("2026-11-01", "2026-11-30"))
+        assertTrue(day("2026-11-25").single().allDay)
+        // Down again at 16:15, as long as a new event.
+        drop(Drop.ToTimed(day("2026-11-25").single(), LocalDate.parse("2026-11-25"), 16 * 60 + 15))
+        assertEquals(listOf(Triple("2026-11-25T16:15", "2026-11-25T17:00", listOf(10))), all("2026-11-01", "2026-11-30"))
+        events.undo(undo)
+        assertEquals(before, all("2026-11-01", "2026-11-30"))
+    }
+
+    @Test
+    fun anEventDraggedInTheMonthKeepsItsTime() = runBlocking {
+        calendar()
+        events.create("cal", draft("Dentist", "2026-11-24"))
+        drop(Drop.Days(day("2026-11-24").single(), -13))
+        assertEquals(listOf("2026-11-11T09:00"), times("2026-11-01", "2026-11-30"))
+    }
+
     @Test
     fun anEventOfAReadOnlyCalendarIsNotMoved() = runBlocking {
         calendar(readOnly = true)
@@ -105,6 +152,9 @@ class MoveTest {
         val o = day("2026-11-24").single()
         changes = 0
         assertNull(events.move(o, Scope.ALL, to(o, "2026-11-25", 9 * 60)))
+        assertNull(drop(Drop.End(o, o.firstDay, 12 * 60)))
+        assertNull(drop(Drop.ToAllDay(o, o.firstDay, o.firstDay)))
+        assertNull(drop(Drop.Days(o, 1)))
         assertEquals(ics, store.everything().single().ics)
         assertEquals(0, changes)
     }

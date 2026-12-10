@@ -124,7 +124,7 @@ fun App(graph: Graph) {
     // The month picker (Jump), open while not null: the month on screen when it was opened.
     var jumping by remember { mutableStateOf<YearMonth?>(null) }
     var asking by remember { mutableStateOf<Pair<String, (Scope) -> Unit>?>(null) }
-    // "Deleted" or "Moved", with what Undo puts back.
+    // "Deleted", "Moved" or "Changed", with what Undo puts back.
     var undo by remember { mutableStateOf<Pair<String, EventRepository.Undo>?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val writable = writableOf(calendars)
@@ -151,22 +151,19 @@ fun App(graph: Graph) {
 
     /**
      * A held and dragged event dropped: saved through the editor's path (one date of a series, that
-     * one and those after it, or all, asked as the editor asks), then "Moved" with Undo.
+     * one and those after it, or all, asked as the editor asks), then "Moved" with Undo, or
+     * "Changed" for a new end.
      */
     fun drop(d: Drop) {
         val o = d.occurrence
         fun move(s: Scope) {
             asking = null
             scope.launch {
-                graph.events.move(o, s) { draft ->
-                    when (d) {
-                        is Drop.Timed -> com.xern.xrncal.domain.Moves.timed(draft, o, zone, d.fromDay, d.fromMinute, d.toDay, d.toMinute)
-                        is Drop.AllDay -> com.xern.xrncal.domain.Moves.allDay(draft, d.days)
-                    }
-                }?.let { undo = "Moved" to it }
+                graph.events.move(o, s) { draft -> d.change(draft, zone, settings.eventMinutes, defaults) }
+                    ?.let { undo = (if (d is Drop.End) "Changed" else "Moved") to it }
             }
         }
-        if (o.recurring) asking = "Move" to ::move else move(Scope.ALL)
+        if (o.recurring) asking = (if (d is Drop.End) "Change" else "Move") to ::move else move(Scope.ALL)
     }
 
     fun open(o: Occurrence) {
@@ -267,7 +264,7 @@ fun App(graph: Graph) {
                                         anchor = d
                                         view = View.DAY
                                     }
-                                }, onEvent = ::open)
+                                }, onEvent = ::open, onDrop = ::drop)
                             }
                         }
                         View.LIST -> {
@@ -342,7 +339,7 @@ fun App(graph: Graph) {
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
                                 val d0 = weeks.plusWeeks((page - Pages.WEEKS).toLong())
                                 val week = (0L until 7L).map { d0.plusDays(it) }
-                                TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop)
+                                TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop, settings.eventMinutes)
                             }
                         }
                         View.YEAR -> {
@@ -371,7 +368,7 @@ fun App(graph: Graph) {
                             val scroll = rememberDayStartScroll(with(density) { (hourHeight * settings.dayStart).roundToPx() })
                             HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
                                 val d = days.plusDays((page - Pages.DAYS).toLong())
-                                TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop)
+                                TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop, settings.eventMinutes)
                             }
                         }
                     }
@@ -575,7 +572,7 @@ fun App(graph: Graph) {
 
     asking?.let { (what, go) -> ScopeDialog(what, { go(Scope.THIS) }, { go(Scope.FOLLOWING) }, { go(Scope.ALL) }, { asking = null }) }
 
-    // "Deleted" or "Moved" with Undo for a few seconds, as the laptop does.
+    // "Deleted", "Moved" or "Changed" with Undo for a few seconds, as the laptop does.
     undo?.let { shown ->
         val (label, u) = shown
         LaunchedEffect(shown) {
