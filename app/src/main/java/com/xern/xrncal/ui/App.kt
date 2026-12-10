@@ -146,7 +146,9 @@ fun App(graph: Graph) {
             graph.events.draft(o, Scope.THIS) ?: return null
         }
         val problem = if (holiday) null else graph.events.resource(o.resourceId)?.problem
-        return Screen.Edit(EditorState(draft, o.calendarId), o, locked = holiday || o.calendarId in look.readOnly, problem = problem)
+        // Asked of the store: a notification's event can open before the calendars are on screen.
+        val locked = holiday || graph.store.calendar(o.calendarId)?.readOnly == true
+        return Screen.Edit(EditorState(draft, o.calendarId), o, locked = locked, problem = problem)
     }
 
     /**
