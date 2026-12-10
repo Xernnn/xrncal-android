@@ -1,6 +1,7 @@
 package com.xern.xrncal.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,10 +28,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -38,16 +51,19 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.xern.xrncal.domain.Lunar
 import com.xern.xrncal.domain.MonthLayout
+import com.xern.xrncal.domain.Moves
 import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.domain.WeekStart
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 // One Calendar's month: a line holds two lines of small text, so a long title wraps instead of
 // being cut to a few letters, and a smaller day number leaves room for five lines in a cell.
@@ -63,7 +79,7 @@ private val WEEK_NUMBERS = 24.dp
  * the top-right (mùng 1 and rằm with their moon), "+N" beside the number counting what doesn't fit, and
  * as many chips as the cell holds, in their colour, each title on up to two lines as One Calendar
  * wraps it (a timed one led by its start time when Options asks, as on the laptop); events over
- * several days as one bar.
+ * several days as one bar. Holding an event lifts it, to drag it to another day on screen.
  */
 @Composable
 fun MonthPage(
@@ -74,9 +90,16 @@ fun MonthPage(
     onDay: (LocalDate) -> Unit,
     onEvent: (Occurrence) -> Unit,
     modifier: Modifier = Modifier,
+    onDrop: ((Drop) -> Unit)? = null,
+    lifted: MonthLift? = null,
 ) {
     val ink = LocalInk.current
+    val haptic = LocalHapticFeedback.current
     val weeks = MonthLayout.weeks(month, firstDay)
+    // The finger's gesture outlives recompositions, so it calls the newest of these.
+    val drop by rememberUpdatedState(onDrop)
+    // The event held and dragged, while it is ([lifted]: one drawn mid-drag, for the previews).
+    var lift by remember { mutableStateOf(lifted) }
     Column(modifier.fillMaxSize().background(ink.page)) {
         Row(Modifier.fillMaxWidth().background(ink.bar).padding(bottom = 4.dp)) {
             if (look.weekNumbers) Spacer(Modifier.width(WEEK_NUMBERS))
@@ -87,9 +110,55 @@ fun MonthPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val rowHeight = maxHeight / weeks.size
             val lanes = MonthLayout.lanes(rowHeight.value - 1f, DAY_ROW.value, LANE.value, LANE_GAP.value)
+            val left = if (look.weekNumbers) WEEK_NUMBERS + 1.dp else 0.dp
+            val cell = (maxWidth - left) / 7
+            val density = LocalDensity.current
+            // The day under the finger, read outside composition: the ghost redraws when it changes, not at every pixel.
+            val on by remember(month, firstDay, cell, rowHeight) {
+                derivedStateOf { with(density) { lift?.over(weeks, cell.toPx(), rowHeight.toPx()) } }
+            }
             Column(Modifier.fillMaxSize()) {
-                for (week in weeks) {
-                    WeekRow(week, month, occurrences, lanes, look, onDay, onEvent, Modifier.height(rowHeight))
+                weeks.forEachIndexed { row, week ->
+                    WeekRow(
+                        week, month, occurrences, lanes, look, onDay, onEvent, Modifier.height(rowHeight), lift?.occurrence?.key,
+                        onHold = if (onDrop == null) null else { o, x, y ->
+                            Modifier.pointerInput(o, week, x, y, cell, rowHeight) {
+                                fun at(pos: Offset) = Offset(x.toPx() + pos.x, (rowHeight * row + 1.dp + y).toPx() + pos.y)
+                                holdAndDrag(
+                                    onLift = { pos ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        lift = at(pos).let { MonthLift(o, week[Moves.column(it.x, cell.toPx(), 7)], it) }
+                                    },
+                                    onMove = { pos -> lift?.finger = at(pos) },
+                                    onEnd = { dropped ->
+                                        val l = lift
+                                        lift = null
+                                        if (dropped && l != null) l.drop(l.over(weeks, cell.toPx(), rowHeight.toPx()))?.let { drop?.invoke(it) }
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            val l = lift
+            val day = on
+            if (l != null && day != null) {
+                // The day under the finger outlined, and the event on the days it would cover, on the line under the finger.
+                val row = weeks.indexOfFirst { day in it }
+                val lane by remember(l, rowHeight, lanes) {
+                    derivedStateOf { with(density) { Moves.column(l.finger.y.mod(rowHeight.toPx()) - DAY_ROW.toPx(), (LANE + LANE_GAP).toPx(), lanes) } }
+                }
+                Box(Modifier.offset(x = left + cell * weeks[row].indexOf(day), y = rowHeight * row).width(cell).height(rowHeight).border(1.5.dp, ink.accent, RoundedCornerShape(3.dp)))
+                val by = ChronoUnit.DAYS.between(l.day, day)
+                val first = l.occurrence.firstDay.plusDays(by)
+                val last = l.occurrence.lastDay.plusDays(by)
+                weeks.forEachIndexed { i, week ->
+                    val from = week.indexOfFirst { !it.isBefore(first) && !it.isAfter(last) }
+                    val to = week.indexOfLast { !it.isBefore(first) && !it.isAfter(last) }
+                    if (from >= 0) {
+                        Ghost(l.occurrence, look, null, 0, Modifier.offset(x = left + cell * from + 1.dp, y = rowHeight * i + 1.dp + DAY_ROW + (LANE + LANE_GAP) * lane).width(cell * (to - from + 1) - 2.dp).height(LANE))
+                    }
                 }
             }
         }
@@ -97,7 +166,18 @@ fun MonthPage(
 }
 
 @Composable
-private fun WeekRow(days: List<LocalDate>, month: YearMonth, occurrences: List<Occurrence>, lanes: Int, look: Look, onDay: (LocalDate) -> Unit, onEvent: (Occurrence) -> Unit, modifier: Modifier) {
+private fun WeekRow(
+    days: List<LocalDate>,
+    month: YearMonth,
+    occurrences: List<Occurrence>,
+    lanes: Int,
+    look: Look,
+    onDay: (LocalDate) -> Unit,
+    onEvent: (Occurrence) -> Unit,
+    modifier: Modifier,
+    held: String?,
+    onHold: ((Occurrence, Dp, Dp) -> Modifier)?,
+) {
     val ink = LocalInk.current
     val layout = MonthLayout.week(days, occurrences, lanes)
     Column(modifier.fillMaxWidth()) {
@@ -120,14 +200,19 @@ private fun WeekRow(days: List<LocalDate>, month: YearMonth, occurrences: List<O
                     val o = bar.occurrence
                     val bg = look.color(o)
                     val span = bar.to - bar.from + 1
+                    val x = cell * bar.from + 1.dp
+                    val y = DAY_ROW + (LANE + LANE_GAP) * bar.lane
                     Box(
                         Modifier
-                            .offset(x = cell * bar.from + 1.dp, y = DAY_ROW + (LANE + LANE_GAP) * bar.lane)
+                            .offset(x = x, y = y)
                             .width(cell * span - 2.dp)
                             .height(LANE)
+                            .alpha(if (held == o.key) 0.35f else 1f)
                             .clip(RoundedCornerShape(3.dp))
                             .background(bg)
                             .clickable { onEvent(o) }
+                            // A long press lifts it, unless its calendar can't take changes (holidays, subscriptions).
+                            .then(if (onHold == null || o.calendarId in look.readOnly) Modifier else onHold(o, x, y))
                             .padding(horizontal = 3.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {

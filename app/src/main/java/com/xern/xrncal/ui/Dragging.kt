@@ -37,6 +37,7 @@ import com.xern.xrncal.domain.Reminders
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /** A held and dragged event dropped where it lands (docs/spec.md, "Moving by dragging"). */
 sealed interface Drop {
@@ -45,7 +46,7 @@ sealed interface Drop {
     /** A timed event from its part on [fromDay] drawn from [fromMinute] to [toDay] at [toMinute]. */
     data class Timed(override val occurrence: Occurrence, val fromDay: LocalDate, val fromMinute: Int, val toDay: LocalDate, val toMinute: Int) : Drop
 
-    /** An all-day event in the strip by [days]. */
+    /** An all-day event in the strip, or any in the month, by [days]. */
     data class Days(override val occurrence: Occurrence, val days: Long) : Drop
 
     /** A timed event's bottom edge, on its last day [day], to [toMinute] (1440: midnight). */
@@ -127,6 +128,21 @@ sealed interface Landing {
     data class Strip(val column: Int) : Landing
 
     data class End(val minute: Int) : Landing
+}
+
+/**
+ * An event lifted in the month by its day [day]: the finger over the weeks at [finger], in px from
+ * the first day's corner.
+ */
+@Stable
+class MonthLift(val occurrence: Occurrence, val day: LocalDate, finger: Offset) {
+    var finger by mutableStateOf(finger)
+
+    /** The day under the finger, of [weeks], each day [width] by [height] px; past a side, the one there. */
+    fun over(weeks: List<List<LocalDate>>, width: Float, height: Float): LocalDate =
+        weeks[Moves.column(finger.y, height, weeks.size)][Moves.column(finger.x, width, 7)]
+
+    fun drop(on: LocalDate): Drop? = ChronoUnit.DAYS.between(day, on).takeIf { it != 0L }?.let { Drop.Days(occurrence, it) }
 }
 
 /**
