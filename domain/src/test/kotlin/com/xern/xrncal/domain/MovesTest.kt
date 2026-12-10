@@ -195,4 +195,206 @@ class MovesTest {
             expand(text, "2026-11-01", "2026-11-17", sydney).map { it.firstDay },
         )
     }
+
+    // ---- the end dragged by the block's bottom edge ----
+
+    private fun end(text: String, occ: Occurrence, scope: Scope, day: String, toMinute: Int) =
+        drop(text, occ, scope) { Moves.end(it, occ, sydney, d(day), toMinute) }
+
+    private fun lasts(text: String, from: String, to: String = from) =
+        expand(text, from, to, sydney).map { "${it.start.atZone(sydney).toLocalDateTime()} ${java.time.Duration.between(it.start, it.end).toMinutes()}" }
+
+    @Test
+    fun anEndSnapsToTheQuarterHourBetweenTheStartAndMidnight() {
+        assertEquals(minute(11), Moves.snapEnd(667f, minute(9)))
+        assertEquals(minute(11, 15), Moves.snapEnd(668f, minute(9)))
+        assertEquals(minute(9, 15), Moves.snapEnd(100f, minute(9)))
+        // A start off the grid: the next quarter at least a quarter hour on.
+        assertEquals(minute(9, 30), Moves.snapEnd(100f, minute(9, 7)))
+        assertEquals(1440, Moves.snapEnd(1500f, minute(9)))
+        assertEquals(1440, Moves.snapEnd(0f, minute(23, 50)))
+    }
+
+    @Test
+    fun aDraggedEndChangesOnlyTheEnd() {
+        val occ = only(meeting, "2026-11-24")
+        val text = end(meeting, occ, Scope.ALL, "2026-11-24", minute(12, 15))
+        assertTrue(text, text.contains("DTSTART;TZID=Australia/Sydney:20261124T090000\r\n"))
+        assertTrue(text, text.contains("DTEND;TZID=Australia/Sydney:20261124T121500\r\n"))
+        // To midnight: the next day's 00:00, still a one-day event.
+        val late = end(meeting, occ, Scope.ALL, "2026-11-24", 1440)
+        assertTrue(late, late.contains("DTEND;TZID=Australia/Sydney:20261125T000000\r\n"))
+        assertEquals(d("2026-11-24"), only(late, "2026-11-24").lastDay)
+    }
+
+    @Test
+    fun aDraggedEndIsWrittenInTheEventsZone() {
+        // 09:00 to 10:00 in Hanoi, 13:00 to 14:00 on a phone in Sydney, dragged to 15:30 there.
+        val call = ics(vevent("UID:h-1", "SUMMARY:Call", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261124T090000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261124T100000"))
+        val text = end(call, only(call, "2026-11-24"), Scope.ALL, "2026-11-24", minute(15, 30))
+        assertTrue(text, text.contains("DTSTART;TZID=Asia/Ho_Chi_Minh:20261124T090000\r\n"))
+        assertTrue(text, text.contains("DTEND;TZID=Asia/Ho_Chi_Minh:20261124T113000\r\n"))
+        // UTC stays UTC.
+        val utc = ics(vevent("UID:z-1", "SUMMARY:Launch", "DTSTART:20261124T010000Z", "DTEND:20261124T020000Z"))
+        val z = end(utc, only(utc, "2026-11-24"), Scope.ALL, "2026-11-24", minute(14))
+        assertTrue(z, z.contains("DTEND:20261124T030000Z\r\n"))
+    }
+
+    @Test
+    fun anOvernightEventsEndIsDraggedOnItsLastDay() {
+        val late = ics(vevent("UID:l-1", "SUMMARY:Gig", "DTSTART;TZID=Australia/Sydney:20261124T220000", "DTEND;TZID=Australia/Sydney:20261125T020000"))
+        val occ = expand(late, "2026-11-25", "2026-11-25", sydney).single()
+        assertEquals(listOf("2026-11-24T22:00 330"), lasts(end(late, occ, Scope.ALL, "2026-11-25", minute(3, 30)), "2026-11-24"))
+    }
+
+    @Test
+    fun aDraggedEndOnASummerTimeDayGoesByTheClock() {
+        // Forward on 4 October 2026: 01:00 to 04:00 is two hours, and 02:30 is read as 03:30.
+        val early = ics(vevent("UID:e-1", "SUMMARY:Market", "DTSTART;TZID=Australia/Sydney:20261004T010000", "DTEND;TZID=Australia/Sydney:20261004T013000"))
+        val occ = only(early, "2026-10-04")
+        assertEquals(listOf("2026-10-04T01:00 120"), lasts(end(early, occ, Scope.ALL, "2026-10-04", minute(4)), "2026-10-04"))
+        assertEquals(listOf("2026-10-04T01:00 90"), lasts(end(early, occ, Scope.ALL, "2026-10-04", minute(2, 30)), "2026-10-04"))
+        // Back on 5 April 2026: 02:00 to 03:00 comes twice. An event at the second 02:15 ends at
+        // the second 02:45, not at the first, which is before it.
+        val second = ics(vevent("UID:b-2", "SUMMARY:Baker", "DTSTART:20260404T161500Z", "DTEND:20260404T170000Z"))
+        val o = only(second, "2026-04-05")
+        assertEquals(minute(2, 15), ClockMinutes.ofDay(o.start.atZone(sydney), o.firstDay))
+        val text = end(second, o, Scope.ALL, "2026-04-05", minute(2, 45))
+        assertTrue(text, text.contains("DTEND:20260404T164500Z\r\n"))
+        // One that starts at the first 02:45 and is dragged to 02:15: the later 02:15.
+        val first = ics(vevent("UID:b-3", "SUMMARY:Baker", "DTSTART:20260404T154500Z", "DTEND:20260404T170000Z"))
+        val back = end(first, only(first, "2026-04-05"), Scope.ALL, "2026-04-05", minute(2, 15))
+        assertTrue(back, back.contains("DTEND:20260404T161500Z\r\n"))
+    }
+
+    @Test
+    fun aDraggedEndOfASeriesIsOneDatesTheRestsOrAll() {
+        val occ = only(mondays, "2026-11-16")
+        assertEquals(
+            listOf("2026-11-02T09:00 30", "2026-11-09T09:00 30", "2026-11-16T09:00 120", "2026-11-23T09:00 30", "2026-11-30T09:00 30"),
+            lasts(end(mondays, occ, Scope.THIS, "2026-11-16", minute(11)), "2026-11-01", "2026-12-06"),
+        )
+        assertEquals(
+            listOf("2026-11-02T09:00 120", "2026-11-09T09:00 120", "2026-11-16T09:00 120", "2026-11-23T09:00 120", "2026-11-30T09:00 120"),
+            lasts(end(mondays, occ, Scope.ALL, "2026-11-16", minute(11)), "2026-11-01", "2026-12-06"),
+        )
+        val draft = Moves.end(Edits.draftOf(ParsedResource.parse(mondays, sydney), occ, sydney), occ, sydney, d("2026-11-16"), minute(11))
+        val (before, after) = Edits.split(mondays, occ, draft, "s-2", now)!!
+        assertEquals(listOf("2026-11-02T09:00 30", "2026-11-09T09:00 30"), lasts(before, "2026-11-01", "2026-12-06"))
+        assertEquals(listOf("2026-11-16T09:00 120", "2026-11-23T09:00 120", "2026-11-30T09:00 120"), lasts(after, "2026-11-01", "2026-12-06"))
+    }
+
+    // ---- between the all-day strip and the hours ----
+
+    private val defaults = Reminders.Defaults(timed = 10, allDay = 900)
+
+    private fun alarms(text: String, day: String) = only(text, day).reminders?.map { it.minutesBefore }
+
+    private fun alarm(before: String) = arrayOf("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER:-$before", "END:VALARM")
+
+    @Test
+    fun anAllDayEventDroppedOnTheHoursTakesTheDefaultLength() {
+        val trip = ics(vevent("UID:t-1", "SUMMARY:Trip", "DTSTART;VALUE=DATE:20261124", "DTEND;VALUE=DATE:20261127", *alarm("PT12H")))
+        val occ = expand(trip, "2026-11-25", "2026-11-25", sydney).single()
+        val text = drop(trip, occ, Scope.ALL) { Moves.toTimed(it, sydney, d("2026-11-26"), minute(14, 15), 45, defaults) }
+        assertTrue(text, text.contains("DTSTART;TZID=Australia/Sydney:20261126T141500\r\n"))
+        assertTrue(text, text.contains("DTEND;TZID=Australia/Sydney:20261126T150000\r\n"))
+        assertEquals(listOf(10), alarms(text, "2026-11-26"))
+        assertEquals(emptyList<Occurrence>(), expand(text, "2026-11-24", "2026-11-25", sydney))
+        // At 23:45 it runs over midnight; at a time the clocks skip it starts after the change.
+        assertEquals(listOf("2026-11-26T23:45 45"), lasts(drop(trip, occ, Scope.ALL) { Moves.toTimed(it, sydney, d("2026-11-26"), minute(23, 45), 45, defaults) }, "2026-11-26"))
+        assertEquals(listOf("2026-10-04T03:30 45"), lasts(drop(trip, occ, Scope.ALL) { Moves.toTimed(it, sydney, d("2026-10-04"), minute(2, 30), 45, defaults) }, "2026-10-04"))
+    }
+
+    @Test
+    fun aTimedEventDroppedOnTheStripTakesTheDayItIsDroppedOn() {
+        val lunch = ics(vevent("UID:m-2", "SUMMARY:Lunch", "DTSTART;TZID=Australia/Sydney:20261124T120000", "DTEND;TZID=Australia/Sydney:20261124T130000", *alarm("PT15M")))
+        val occ = only(lunch, "2026-11-24")
+        val text = drop(lunch, occ, Scope.ALL) { Moves.toAllDay(it, occ, d("2026-11-24"), d("2026-11-26"), defaults) }
+        assertTrue(text, text.contains("DTSTART;VALUE=DATE:20261126\r\n"))
+        assertTrue(text, text.contains("DTEND;VALUE=DATE:20261127\r\n"))
+        // 09:00 the day before, not 23:45.
+        assertEquals(listOf(900), alarms(text, "2026-11-26"))
+    }
+
+    @Test
+    fun aNightIsOneDayOfTheStripAndALongerEventAsManyAsItCovered() {
+        val gig = ics(vevent("UID:l-1", "SUMMARY:Gig", "DTSTART;TZID=Australia/Sydney:20261124T220000", "DTEND;TZID=Australia/Sydney:20261125T020000"))
+        val g = expand(gig, "2026-11-25", "2026-11-25", sydney).single()
+        // By its second day's part, straight up.
+        assertEquals(d("2026-11-25") to d("2026-11-25"), Moves.allDaySpan(g, d("2026-11-25"), d("2026-11-25")))
+        val fair = ics(vevent("UID:f-1", "SUMMARY:Fair", "DTSTART;TZID=Australia/Sydney:20261124T180000", "DTEND;TZID=Australia/Sydney:20261126T120000"))
+        val f = expand(fair, "2026-11-25", "2026-11-25", sydney).single()
+        assertEquals(d("2026-11-25") to d("2026-11-27"), Moves.allDaySpan(f, d("2026-11-25"), d("2026-11-26")))
+        val text = drop(fair, f, Scope.ALL) { Moves.toAllDay(it, f, d("2026-11-25"), d("2026-11-26"), defaults) }
+        assertTrue(text, text.contains("DTSTART;VALUE=DATE:20261125\r\n") && text.contains("DTEND;VALUE=DATE:20261128\r\n"))
+    }
+
+    @Test
+    fun anEventFromAnotherZoneTakesTheDayItShowsOn() {
+        // 23:00 on Monday in Hanoi is 03:00 on Tuesday in Sydney: up from Tuesday, it is Tuesday's.
+        val call = ics(vevent("UID:h-2", "SUMMARY:Call", "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3", "DTSTART;TZID=Asia/Ho_Chi_Minh:20261123T230000", "DTEND;TZID=Asia/Ho_Chi_Minh:20261123T233000"))
+        val occ = expand(call, "2026-12-01", "2026-12-01", sydney).single()
+        val text = drop(call, occ, Scope.ALL) { Moves.toAllDay(it, occ, d("2026-12-01"), d("2026-12-01"), defaults) }
+        assertTrue(text, text.contains("BYDAY=TU"))
+        assertEquals(listOf(d("2026-11-24"), d("2026-12-01"), d("2026-12-08")), expand(text, "2026-11-01", "2026-12-31", sydney).map { it.firstDay })
+    }
+
+    @Test
+    fun oneDateOrAllOfASeriesChangesKind() {
+        val bins = ics(vevent("UID:b-1", "SUMMARY:Bins", "RRULE:FREQ=WEEKLY;UNTIL=20261123", "EXDATE;VALUE=DATE:20261116", "DTSTART;VALUE=DATE:20261102", "DTEND;VALUE=DATE:20261103"))
+        val occ = expand(bins, "2026-11-09", "2026-11-09", sydney).single()
+        val one = drop(bins, occ, Scope.THIS) { Moves.toTimed(it, sydney, d("2026-11-09"), minute(19), 30, defaults) }
+        assertEquals(listOf(true to "2026-11-02T00:00", false to "2026-11-09T19:00", true to "2026-11-23T00:00"), expand(one, "2026-11-01", "2026-12-31", sydney).map { it.allDay to it.start.atZone(sydney).toLocalDateTime().toString() })
+        // All of them a day later: the same dates are out, and it still ends on its last one.
+        val all = drop(bins, occ, Scope.ALL) { Moves.toTimed(it, sydney, d("2026-11-10"), minute(19), 30, defaults) }
+        assertEquals(listOf("2026-11-03T19:00 30", "2026-11-10T19:00 30", "2026-11-24T19:00 30"), lasts(all, "2026-11-01", "2026-12-31"))
+        // And back up to the strip.
+        val t = only(all, "2026-11-10")
+        val back = drop(all, t, Scope.ALL) { Moves.toAllDay(it, t, d("2026-11-10"), d("2026-11-09"), defaults) }
+        assertEquals(listOf(d("2026-11-02"), d("2026-11-09"), d("2026-11-23")), expand(back, "2026-11-01", "2026-12-31", sydney).map { it.firstDay })
+    }
+
+    @Test
+    fun remindersBecomeTheNewKinds() {
+        fun kind(allDay: Boolean, vararg m: Int, with: Reminders.Defaults = defaults) = Reminders.forKind(m.map { EventReminder(it) }, allDay, with)!!.map { it.minutesBefore }
+        // Up to a day ahead: the all-day default, once. Further ahead stays that many days ahead.
+        assertEquals(listOf(900), kind(true, 0, 15, 1440))
+        assertEquals(listOf(900, 900 + 1440, 900 + 6 * 1440), kind(true, 15, 2880, 10080))
+        // Midnight, noon or 09:00 the day before: the timed default. Two days and a week before stay so.
+        assertEquals(listOf(10), kind(false, 0, 720, 900))
+        assertEquals(listOf(10, 2880, 10080), kind(false, 900, 2340, 9540))
+        // An event that rings goes on ringing where new events don't: One Calendar's defaults.
+        assertEquals(listOf(720), kind(true, 15, with = Reminders.Defaults(null, null)))
+        assertEquals(listOf(15), kind(false, 720, with = Reminders.Defaults(null, null)))
+        // None stays none.
+        assertEquals(null, Reminders.forKind(null, true, defaults))
+        assertEquals(emptyList<Int>(), kind(true))
+    }
+
+    // ---- to another day of the month ----
+
+    @Test
+    fun anEventDraggedInTheMonthKeepsItsTimeAndLength() {
+        fun days(text: String, occ: Occurrence, scope: Scope, n: Long) = drop(text, occ, scope) { Moves.days(it, occ, sydney, n) }
+        assertEquals(listOf("2026-11-20T09:00 90"), lasts(days(meeting, only(meeting, "2026-11-24"), Scope.ALL, -4), "2026-11-20"))
+        // Over the summer-time change, the same time on the clock; off the quarter hours too.
+        val odd = ics(vevent("UID:o-1", "SUMMARY:Train", "DTSTART;TZID=Australia/Sydney:20261001T220700", "DTEND;TZID=Australia/Sydney:20261002T010700"))
+        val o = expand(odd, "2026-10-01", "2026-10-01", sydney).single()
+        assertEquals(listOf("2026-10-06T22:07 180"), lasts(days(odd, o, Scope.ALL, 5), "2026-10-06"))
+        // One from another zone lands on the day it was dropped on, in its own zone's time.
+        val call = ics(vevent("UID:h-3", "SUMMARY:Call", "DTSTART;TZID=Asia/Ho_Chi_Minh:20260929T203000", "DTEND;TZID=Asia/Ho_Chi_Minh:20260929T210000"))
+        val c = expand(call, "2026-09-29", "2026-09-29", sydney).single()
+        val moved = days(call, c, Scope.ALL, 7)
+        assertEquals(listOf("2026-10-06T23:30 30"), lasts(moved, "2026-10-06"))
+        assertTrue(moved, moved.contains("DTSTART;TZID=Asia/Ho_Chi_Minh:20261006T193000\r\n"))
+        // One date of a series, and an all-day event.
+        assertEquals(
+            listOf("2026-11-02T09:00", "2026-11-11T09:00", "2026-11-16T09:00", "2026-11-23T09:00", "2026-11-30T09:00"),
+            starts(days(mondays, only(mondays, "2026-11-09"), Scope.THIS, 2), "2026-11-01", "2026-12-06"),
+        )
+        val trip = ics(vevent("UID:t-1", "SUMMARY:Trip", "DTSTART;VALUE=DATE:20261124", "DTEND;VALUE=DATE:20261126"))
+        val t = expand(trip, "2026-11-24", "2026-11-24", sydney).single()
+        assertEquals(listOf(d("2026-12-01") to d("2026-12-02")), expand(days(trip, t, Scope.ALL, 7), "2026-11-20", "2026-12-31", sydney).map { it.firstDay to it.lastDay })
+    }
 }
