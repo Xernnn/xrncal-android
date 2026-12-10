@@ -239,7 +239,7 @@ class EventRepository(
 
     /**
      * Moves [occ] as a hold-and-drag dropped it: the editor's draft of it ([Edits.draftOf]) as
-     * [moved] changes it (Moves.timed or Moves.allDay), saved for [scope] through the editor's own
+     * [moved] changes it ([Moves]), saved for [scope] through the editor's own
      * [update], so a date of a series becomes a changed date, the series moves, or it splits, and
      * the sync sends it as any edit. Returns what Undo needs, or null when the event is gone or
      * its calendar can't take changes (holidays, subscriptions, read-only calendars).

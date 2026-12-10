@@ -123,6 +123,10 @@ dependencies {
     testImplementation(libs.junit)
     // The widgets drawn off a phone (AgendaWidgetTest): RemoteViews applied by the real framework.
     testImplementation(libs.robolectric)
+    // The views touched off a phone (DragGestureTest): taps, swipes, holds and drags on the real screens.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     robolectricJars(libs.robolectric.android.all) { isTransitive = false }
     testImplementation(libs.kotlinx.coroutines.core)
 }
