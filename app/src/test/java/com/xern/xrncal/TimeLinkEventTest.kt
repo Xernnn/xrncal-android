@@ -1,6 +1,7 @@
 package com.xern.xrncal
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -124,5 +125,13 @@ class TimeLinkEventTest {
         open("gone@made.up", "2026-12-16")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Dentist", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun anEventOfAReadOnlyCalendarOpensLockedEvenFromALinkThatStartsTheApp() {
+        open("match@made.up", "2026-12-18")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasContentDescription("Cancel")).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
+        compose.onAllNodes(hasContentDescription("Save")).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("Delete")).assertCountEquals(0)
     }
 }
