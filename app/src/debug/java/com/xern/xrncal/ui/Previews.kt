@@ -313,6 +313,28 @@ fun DayFromStripPreview() = LocalDate.of(2026, 11, 25).let { day ->
     }
 }
 
+/** The month with an event held: [title] lifted by [day], the finger [x] and [y] dp from the first day's corner. */
+@Composable
+private fun MonthHeld(title: String, day: String, x: Float, y: Float, dark: Boolean) = Themed(dark = dark) {
+    val ym = YearMonth.of(2026, 11)
+    val grid = MonthLayout.weeks(ym, DayOfWeek.MONDAY)
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    Column(Modifier.fillMaxSize()) {
+        Bar("November")
+        MonthPage(ym, DayOfWeek.MONDAY, between(grid.first().first(), grid.last().last()), look(), {}, {}, onDrop = {}, lifted = MonthLift(event(title), LocalDate.parse(day), androidx.compose.ui.geometry.Offset(x * density, y * density)))
+    }
+}
+
+/** Quarterly review (Wednesday 18) dragged to Friday 13. */
+@Preview(name = "Month, an event dragged", widthDp = 400, heightDp = 860)
+@Composable
+fun MonthDragPreview() = MonthHeld("Quarterly review", "2026-11-18", 4.5f * 375f / 7f, 320f, dark = true)
+
+/** The trip to Huế (Saturday 28 to Monday 30) dragged a week back by its Sunday, over two weeks' rows. */
+@Preview(name = "Month, a trip dragged", widthDp = 400, heightDp = 860)
+@Composable
+fun MonthTripDragPreview() = MonthHeld("Trip to Huế", "2026-11-29", 6.5f * 375f / 7f, 440f, dark = false)
+
 @Preview(name = "Week, mùng 1", widthDp = 400, heightDp = 860)
 @Composable
 fun WeekMoonPreview() = Themed(dark = true) {

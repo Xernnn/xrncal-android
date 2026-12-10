@@ -264,7 +264,7 @@ fun App(graph: Graph) {
                                         anchor = d
                                         view = View.DAY
                                     }
-                                }, onEvent = ::open)
+                                }, onEvent = ::open, onDrop = ::drop)
                             }
                         }
                         View.LIST -> {

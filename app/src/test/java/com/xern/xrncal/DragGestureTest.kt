@@ -21,10 +21,13 @@ import androidx.compose.ui.unit.dp
 import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.ui.Drop
 import com.xern.xrncal.ui.Look
+import com.xern.xrncal.ui.MonthPage
 import com.xern.xrncal.ui.TimeGridPage
 import com.xern.xrncal.ui.XrnTheme
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,8 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A finger on the day and week views: what holding an event and dragging it drops, by its
- * body, by its bottom edge, and between the all-day strip and the hours, and that
+ * A finger on the day, week and month views: what holding an event and dragging it drops, by its
+ * body, by its bottom edge, between the all-day strip and the hours and across the month, and that
  * taps, scrolling and turning the page still do what they did.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -81,6 +84,16 @@ class DragGestureTest {
         }
     }
 
+    private fun month(events: List<Occurrence>) = compose.setContent {
+        XrnTheme(dark = true) {
+            Box(Modifier.size(400.dp, 700.dp).testTag("page")) {
+                HorizontalPager(pager) { page ->
+                    MonthPage(YearMonth.of(2026, 11).plusMonths(page - 1L), DayOfWeek.MONDAY, events, look, { day -> slots += day to -1 }, { opened += it.title }, onDrop = { drops += it })
+                }
+            }
+        }
+    }
+
     private fun bounds(title: String): Rect = compose.onNodeWithText(title, substring = true, useUnmergedTree = false).fetchSemanticsNode().boundsInRoot
 
     private fun touch(block: TouchInjectionScope.() -> Unit) {
@@ -97,6 +110,7 @@ class DragGestureTest {
     }
 
     private val col = 370f / 7
+    private val row = 112f
 
     @Test
     fun anEventHeldByItsMiddleMoves() {
@@ -229,6 +243,20 @@ class DragGestureTest {
     }
 
     @Test
+    fun anEventInTheMonthMovesToTheDayUnderTheFinger() {
+        month(listOf(lunch, trip))
+        val cell = 400f / 7
+        val l = bounds("Lunch")
+        // Two weeks up and a day on; then the trip by its second day, down a week (six rows in 700 dp less the names').
+        drag(l.center, Offset(cell, -2 * row))
+        val t = bounds("Trip")
+        drag(Offset(t.right - 10f, t.center.y), Offset(0f, row))
+        assertEquals(listOf<Drop>(Drop.Days(lunch, -13), Drop.Days(trip, 7)), drops)
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(1, pager.currentPage)
+    }
+
+    @Test
     fun heldAndLetGoWhereItWasNothingHappens() {
         grid(listOf(lunch, trip))
         drag(bounds("Lunch").center, Offset(3f, 2f))
@@ -248,6 +276,13 @@ class DragGestureTest {
     }
 
     @Test
+    fun aReadOnlyCalendarsEventsDontLiftInTheMonth() {
+        month(listOf(lunch.copy(calendarId = "feed")))
+        drag(bounds("Lunch").center, Offset(120f, 0f))
+        assertEquals(emptyList<Drop>(), drops)
+    }
+
+    @Test
     fun tapsAndSwipesStillDoWhatTheyDid() {
         grid(listOf(lunch, trip))
         touch { click(bounds("Lunch").center) }
@@ -263,6 +298,19 @@ class DragGestureTest {
         touch { swipe(b.center, b.center - Offset(0f, 150f), 100) }
         assertTrue("${scroll.value}", scroll.value > 50)
         touch { swipe(Offset(350f, 500f), Offset(50f, 500f), 100) }
+        assertEquals(2, pager.currentPage)
+        assertEquals(emptyList<Drop>(), drops)
+    }
+
+    @Test
+    fun theMonthStillOpensAndTurns() {
+        month(listOf(lunch))
+        val l = bounds("Lunch")
+        touch { click(l.center) }
+        assertEquals(listOf("Lunch"), opened)
+        touch { click(Offset(l.center.x, l.bottom + 30f)) }
+        assertEquals(listOf(d("2026-11-25") to -1), slots)
+        touch { swipe(l.center, l.center - Offset(200f, 0f), 100) }
         assertEquals(2, pager.currentPage)
         assertEquals(emptyList<Drop>(), drops)
     }
