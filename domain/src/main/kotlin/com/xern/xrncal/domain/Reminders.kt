@@ -57,6 +57,33 @@ object Reminders {
      */
     fun effective(eventReminders: List<EventReminder>?): List<EventReminder> = eventReminders ?: emptyList()
 
+    /**
+     * An event's [reminders] once it becomes an all-day one ([allDay]) or a timed one. Both count
+     * back from the start, but an all-day event starts at midnight: "15 minutes before" would ring
+     * at 23:45 the night before, and "12 hours before" an all-day day, carried over, would ring 12
+     * hours before a 14:00 one. So each becomes the new kind's default ([defaults], One Calendar's
+     * when Options has none), and one two or more days ahead stays as many days ahead. An event
+     * without a reminder stays without.
+     */
+    fun forKind(reminders: List<EventReminder>?, allDay: Boolean, defaults: Defaults): List<EventReminder>? = reminders?.let { list ->
+        normalize(
+            list.map { r ->
+                val m = if (allDay) {
+                    val base = defaults.allDay ?: ONE_CALENDAR_DEFAULTS.allDay!!
+                    base + maxOf(0, r.minutesBefore / DAY - daysAhead(base)) * DAY
+                } else {
+                    daysAhead(r.minutesBefore).let { if (it > 1) it * DAY else defaults.timed ?: ONE_CALENDAR_DEFAULTS.timed!! }
+                }
+                r.copy(minutesBefore = m)
+            },
+        )
+    }
+
+    private const val DAY = ClockMinutes.DAY
+
+    /** How many days before an all-day event's day a reminder [minutes] before its midnight rings. */
+    private fun daysAhead(minutes: Int) = (minutes + DAY - 1) / DAY
+
     /** One Calendar's reminder list, in minutes before: at the start, minutes, hours, days and a week. */
     val ONE_CALENDAR_CHOICES = listOf(0, 5, 10, 15, 30, 45, 60, 120, 180, 240, 360, 720, 1080, 1440, 2880, 10080)
 
