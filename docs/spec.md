@@ -48,7 +48,7 @@ Out of phase 1 (phase 2 or later):
 - Editing the lunar-anniversary rule: the laptop app writes each year's date as an ordinary
   event, which the phone shows like any other.
 - "This and following" edits of a series (phase 1 has this date and all dates).
-- Moving an event by dragging (since round 8, December 2026: item 4), pinch zoom of the time
+- Moving an event by dragging (since December 2026: item 4), pinch zoom of the time
   grid, a jump-to-date picker.
 - Changing a calendar's colour or name, or making calendars on the server.
 - Import and export of .ics files, sharing an event.
@@ -472,8 +472,26 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
   to the server with the next sync); a repeating event asks This event / This and following / All
   events as the editor does, "This event" making a changed date of the series. "Moved" with Undo
   shows for a few seconds. Holidays and read-only calendars (subscriptions, shared read-only) don't
-  lift. Left out: dragging between the all-day strip and the hours, changing the day in the day
-  view (it has one column), resizing by the edge, and the month view.
+  lift.
+  - **The end** (round 9): held by its foot (the last third of the block, 16 dp at most), an event
+    keeps its start and its end follows the finger by the quarter hour, from a quarter hour after
+    the start to midnight; the block shows both times and a grip. One over midnight has its edge on
+    the day it ends. Sideways the finger changes nothing (the laptop's rule: an edge that stretched
+    an event over days made 25-hour ones by mistake). The scope question is "Change" and the Undo
+    "Changed".
+  - **Between the all-day strip and the hours** (round 9), in the day view too. An all-day event
+    dropped on the hours starts at the quarter hour it is dropped on and is as long as a new event
+    (Options' default appointment length), however many days it had. A timed one dropped above the
+    hours, on the strip or the days' names, takes that day, and as many days as it covered when it
+    is a day or longer; a night is one day. A week with no all-day events shows a line of the strip
+    over the first hour meanwhile. Its reminders change with it, as each kind counts from its own
+    start (15 minutes before would ring at 23:45, 12 hours before an all-day day at 02:00 for a
+    14:00 event): they become the new kind's default, and one two or more days ahead stays as many
+    days ahead. An event without a reminder stays without.
+  - **In the month** (round 9): an event dragged to another day on screen keeps its time, or its
+    days when it has several; the day under the finger is outlined.
+  - Left out: changing the day in the day view (it has one column), the top edge, dragging on to
+    another week or month, and an event behind a month's "+N".
 
 ### 5. Top bar like One Calendar's
 

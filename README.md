@@ -36,8 +36,8 @@ Calendar's layouts it copies.
   dates typed into a new event's title (all as the laptop does), calendar and **event colour**,
   all-day, start and end in any time zone, One Calendar's compact repeat form (monthly on the
   date, the nth weekday or the last), reminders,
-  description; **hold and drag** an event to move it in the week and day views (a timed one by
-  the quarter hour and across days, an all-day one by days; Undo after); **templates** (Save as template, then a tap on its chip starts a new event); Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
+  description; **hold and drag** an event to move it in the week, day and month views, by its
+  bottom edge to end it later or sooner, or between the all-day strip and the hours (Undo after); **templates** (Save as template, then a tap on its chip starts a new event); Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
   with Undo. One date of a repeating event, that date and
   the ones after it, or all.
 - **Colours**: One Calendar's palette; a calendar's colour is written to the server, so the
