@@ -792,7 +792,10 @@ not to another calendar app.
    and other apps send to "open the calendar at this time" (typed `time/epoch` by Android's
    calendar provider, or untyped), opens the calendar (its singleTask activity) on the Day view of
    the date that moment falls on in the app's zone, over whatever was open. The day is kept until
-   the calendar shows it, so a link that starts the app is not lost.
+   the calendar shows it, so a link that starts the app is not lost. xrnhub's search adds an
+   event's iCalendar UID as the extra `uid`: that event opens over its day, at the date starting at
+   that moment, else the one on that day, else the nearest; Back leads to the day. A UID no
+   calendar here has leaves the day alone, and the link changes nothing.
 4. **Places in a maps app**, as One Calendar's "Navigation": when Location isn't empty, a map
    button beside it in the editor (also on a locked event), and one on each day pop-up card with
    a place, send `ACTION_VIEW` of `geo:0,0?q=<place>` (the place on one line, percent-encoded as
@@ -804,7 +807,7 @@ not to another calendar app.
 
 Tests: the extras (a map in) to a draft (`InsertRequestTest`); an .ics with one event to a draft,
 with several to an import plan, skipping a UID already there (`IcsFilesTest`); the time link to
-a date (`TimeLinkTest`); the place to a `geo:` address (`PlacesTest`), in `domain/`; the
+a date (`TimeLinkTest`), its event over the day (`TimeLinkEventTest`); the place to a `geo:` address (`PlacesTest`), in `domain/`; the
 extras' names against Android's own and an import into the store (`OtherAppsTest`);
 `ManifestTest` for the filters and that no storage permission is asked; About's lines
 (`AboutTest`); previews of the import and of About.

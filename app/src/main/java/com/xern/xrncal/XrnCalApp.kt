@@ -18,6 +18,7 @@ import com.xern.xrncal.data.RoomCalendarStore
 import com.xern.xrncal.data.RungLog
 import com.xern.xrncal.data.SettingsStore
 import com.xern.xrncal.data.SyncEngine
+import com.xern.xrncal.domain.TimeLink
 import com.xern.xrncal.work.AndroidAlarmScheduler
 import com.xern.xrncal.work.PrefsRungLog
 import com.xern.xrncal.work.SyncWork
@@ -127,12 +128,19 @@ class Graph(
 
     fun open(resourceId: String, start: Long?) = opens.ask(resourceId to start)
 
-    private val days = Requests<LocalDate>()
+    /** A day to show, and the event on it ([uid], at [at]) to open if a calendar here has it. */
+    data class DayAsked(val day: LocalDate, val uid: String? = null, val at: Instant = Instant.EPOCH)
+
+    private val days = Requests<DayAsked>()
 
     /** A day another app asked to see (a time link, docs/spec.md "Other apps"), held the same way. */
-    val dayAsked: Flow<LocalDate> = days.flow
+    val dayAsked: Flow<DayAsked> = days.flow
 
-    fun showDay(day: LocalDate) = days.ask(day)
+    /** What a time link asks for: the day its moment falls on, with the event its sender named; nothing for any other address. */
+    fun openTimeLink(uri: String, uid: String? = null) {
+        val at = TimeLink.at(uri) ?: return
+        days.ask(DayAsked(TimeLink.day(uri, settings.value.zoneId()) ?: return, TimeLink.uid(uid), at))
+    }
 
     /** Something changed on this phone: to the server soon, and the alarm follows it now. */
     private fun changedHere() {
