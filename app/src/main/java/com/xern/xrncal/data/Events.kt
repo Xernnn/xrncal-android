@@ -169,6 +169,20 @@ class EventRepository(
         Occurrences.nearest(res, r.id, r.calendarId, clock(), z)
     }
 
+    /**
+     * The event another app names by its [uid]: its date starting [at] that moment, else one on that
+     * day, else the nearest to it. Null when no calendar here has it.
+     */
+    suspend fun findUid(uid: String, at: Instant): Occurrence? = withContext(work) {
+        val z = zone()
+        val day = at.atZone(z).toLocalDate()
+        store.withUid(uid).firstNotNullOfOrNull { r ->
+            val res = parse(r, z) ?: return@firstNotNullOfOrNull null
+            val there = Occurrences.expand(res, r.id, r.calendarId, day, day, z)
+            there.firstOrNull { it.start == at } ?: there.firstOrNull() ?: Occurrences.nearest(res, r.id, r.calendarId, at, z)
+        }
+    }
+
     suspend fun resource(id: String): ResourceEntity? = store.resource(id)
 
     suspend fun parsed(id: String): ParsedResource? = store.resource(id)?.let { parse(it, zone()) }

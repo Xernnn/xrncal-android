@@ -233,6 +233,12 @@ abstract class CalendarStore {
     abstract suspend fun live(calendars: List<String>, since: Long): List<ResourceEntity>
     abstract suspend fun withProblems(): List<ResourceEntity>
 
+    /** The event [uid] in each calendar that has it, what was deleted here left out. */
+    suspend fun withUid(uid: String): List<ResourceEntity> {
+        val ids = calendars().map { it.id }
+        return atomically { ids.mapNotNull { byUid(it, uid) } }.filter { !it.deleted }
+    }
+
     protected abstract suspend fun <T> atomically(block: suspend Ops.() -> T): T
 
     /** The few reads and writes a step is made of. */

@@ -25,4 +25,10 @@ class TimeLinkTest {
         assertNull(TimeLink.day("https://example.com/time/1796083200000", sydney))
         assertNull(TimeLink.day("content://com.android.calendar/time/", sydney))
     }
+
+    @Test
+    fun anEventsUidIsTakenAsItIsAndAnythingElseIsNone() {
+        assertEquals("made-up/1 (a)@dav.example", TimeLink.uid("made-up/1 (a)@dav.example"))
+        for (bad in listOf(null, "", "two\nlines", "a".repeat(256))) assertNull(bad, TimeLink.uid(bad))
+    }
 }

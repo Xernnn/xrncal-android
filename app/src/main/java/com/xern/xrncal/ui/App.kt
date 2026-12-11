@@ -146,7 +146,9 @@ fun App(graph: Graph) {
             graph.events.draft(o, Scope.THIS) ?: return null
         }
         val problem = if (holiday) null else graph.events.resource(o.resourceId)?.problem
-        return Screen.Edit(EditorState(draft, o.calendarId), o, locked = holiday || o.calendarId in look.readOnly, problem = problem)
+        // Asked of the store: a notification's event can open before the calendars are on screen.
+        val locked = holiday || graph.store.calendar(o.calendarId)?.readOnly == true
+        return Screen.Edit(EditorState(draft, o.calendarId), o, locked = locked, problem = problem)
     }
 
     /**
@@ -181,15 +183,16 @@ fun App(graph: Graph) {
         }
     }
 
-    // Another app's time link: the Day view on its date, over anything open. The jump makes the
-    // pager again at that date when the Day view is already showing.
+    // Another app's time link: the Day view on its date, over anything open, with the event it names
+    // over that. The jump makes the pager again at that date when the Day view is already showing.
     LaunchedEffect(Unit) {
-        graph.dayAsked.collect { d ->
+        graph.dayAsked.collect { (day, uid, at) ->
             stack.clear()
             popup = null
-            anchorState.jump(d)
+            anchorState.jump(day)
             view = View.DAY
             drawer.close()
+            if (uid != null) graph.events.findUid(uid, at)?.let { editorFor(it) }?.let { stack += it }
         }
     }
 
