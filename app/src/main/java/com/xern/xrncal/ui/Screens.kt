@@ -41,6 +41,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,8 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +75,13 @@ import java.time.Instant
 import java.time.ZoneId
 
 // ---------------- search ----------------
+
+/**
+ * Under an open page: a tap on a bare part of it, its title above all, went through to the calendar
+ * behind, and opened the month picker or the Add menu over the page.
+ */
+@Composable
+fun Cover() = Box(Modifier.fillMaxSize().pointerInput(Unit) {})
 
 /**
  * One Calendar's search: its Future and Past tabs over the field, each match at its next date
@@ -96,7 +107,10 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, past: Boolean, onPast
                 }
             }
         }
-        Field(query, onQuery, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        // Ready to type in, but back from an event found the keyboard stays away from the results.
+        val typing = remember { FocusRequester() }
+        LaunchedEffect(Unit) { if (query.isEmpty()) typing.requestFocus() }
+        Field(query, onQuery, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).focusRequester(typing))
         LazyColumn(Modifier.fillMaxSize().navigationBarsPadding()) {
             items(results, key = { it.resourceId + it.start }) { o -> EventRow(o, look, { onEvent(o) }, showDate = true) }
         }
