@@ -162,4 +162,35 @@ class RepeatRulesTest {
         // A rule the form can't show is not one of its forms.
         assertNull(RepeatRules.parse("FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=-1", tue))
     }
+
+    @Test
+    fun aMonthlyWeekdayIsFoundInEachMonthOrNotAtAll() {
+        val ym = { s: String -> java.time.YearMonth.parse(s) }
+        assertEquals(LocalDate.parse("2026-12-08"), RepeatRules.monthlyWeekdayIn("FREQ=MONTHLY;BYDAY=2TU", ym("2026-12")))
+        assertEquals(LocalDate.parse("2026-11-30"), RepeatRules.monthlyWeekdayIn("FREQ=MONTHLY;BYDAY=-1MO", ym("2026-11")))
+        assertEquals(LocalDate.parse("2026-12-29"), RepeatRules.monthlyWeekdayIn("FREQ=MONTHLY;BYDAY=5TU", ym("2026-12")))
+        // November 2026 has four Tuesdays.
+        assertNull(RepeatRules.monthlyWeekdayIn("FREQ=MONTHLY;BYDAY=5TU", ym("2026-11")))
+        assertNull(RepeatRules.monthlyWeekdayIn("FREQ=MONTHLY;BYMONTHDAY=8", ym("2026-11")))
+    }
+
+    @Test
+    fun theLastDateOfAMonthlyWeekdaySeriesKeepsItsInterval() {
+        val first = LocalDate.parse("2026-10-13")
+        assertEquals(LocalDate.parse("2027-02-09"), RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;BYDAY=2TU", first, LocalDate.parse("2027-03-08")))
+        assertEquals(LocalDate.parse("2027-02-09"), RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;BYDAY=2TU", first, LocalDate.parse("2027-02-09")))
+        // Every other month from October: December and February, not January or March.
+        assertEquals(LocalDate.parse("2026-12-08"), RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;INTERVAL=2;BYDAY=2TU", first, LocalDate.parse("2027-02-08")))
+        assertNull(RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;BYDAY=2TU", first, LocalDate.parse("2026-10-12")))
+    }
+
+    @Test
+    fun anUntilInUtcIsReadOnTheSeriesClock() {
+        val sydney = java.time.ZoneId.of("Australia/Sydney").rules
+        // 23:59:59 on 9 Feb in Sydney is 12:59:59 UTC; 14:00 UTC is already the 10th there.
+        assertEquals(LocalDate.parse("2027-02-09"), RepeatRules.untilDay("FREQ=MONTHLY;UNTIL=20270209T125959Z", sydney))
+        assertEquals(LocalDate.parse("2027-02-10"), RepeatRules.untilDay("FREQ=MONTHLY;UNTIL=20270209T140000Z", sydney))
+        assertEquals(LocalDate.parse("2027-02-09"), RepeatRules.untilDay("FREQ=MONTHLY;UNTIL=20270209", sydney))
+        assertNull(RepeatRules.untilDay("FREQ=MONTHLY;COUNT=3", sydney))
+    }
 }

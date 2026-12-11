@@ -125,6 +125,36 @@ object RepeatRules {
         return parts.toMutableList().also { it[i] = "BYDAY=$next" }.joinToString(";")
     }
 
+    /**
+     * The day a monthly rule on one weekday by its place ([isMonthlyWeekday]: BYDAY=2TU, -1FR) falls
+     * on in [month], or null when that month has no such day (a fifth).
+     */
+    fun monthlyWeekdayIn(rule: String, month: java.time.YearMonth): LocalDate? {
+        val m = MONTHLY_WEEKDAY.matchEntire(partsOf(rule)["BYDAY"] ?: return null) ?: return null
+        val ordinal = m.groupValues[1].toInt()
+        val weekday = DayOfWeek.of(DAY_CODES.indexOf(m.groupValues[2].uppercase()) + 1)
+        return if (ordinal < 0) {
+            month.atEndOfMonth().with(java.time.temporal.TemporalAdjusters.previousOrSame(weekday)).minusWeeks((-ordinal - 1).toLong()).takeIf { it.month == month.month }
+        } else {
+            month.atDay(1).with(java.time.temporal.TemporalAdjusters.nextOrSame(weekday)).plusWeeks((ordinal - 1).toLong()).takeIf { it.month == month.month }
+        }
+    }
+
+    /**
+     * The last date on or before [until] of a series on such a [rule] ([monthlyWeekdayIn]) that
+     * starts on [first], every INTERVAL months; null when none is.
+     */
+    fun lastMonthlyWeekday(rule: String, first: LocalDate, until: LocalDate): LocalDate? {
+        val interval = partsOf(rule)["INTERVAL"]?.toLongOrNull()?.takeIf { it >= 1 } ?: 1
+        var month = java.time.YearMonth.from(first)
+        var last: LocalDate? = null
+        while (!month.atDay(1).isAfter(until)) {
+            monthlyWeekdayIn(rule, month)?.takeIf { !it.isBefore(first) && !it.isAfter(until) }?.let { last = it }
+            month = month.plusMonths(interval)
+        }
+        return last
+    }
+
     /** Which of [monthlyChoices] a monthly [r] is: a fifth weekday is written as the last (see [rule]). */
     fun monthlyOn(r: Repeat, start: LocalDate): MonthlyOn = when {
         !r.monthlyByWeekday -> MonthlyOn.DATE
@@ -218,6 +248,19 @@ object RepeatRules {
     }
 
     private val UNTIL_PART = Regex("""(^|;)UNTIL=(\d{8})(?:T(\d{6})(Z?))?(?=;|$)""", RegexOption.IGNORE_CASE)
+
+    /** The day [rule]'s UNTIL is on by the clock of [rules] (a UTC time read there), or null when it has none. */
+    fun untilDay(rule: String, rules: ZoneRules): LocalDate? {
+        val m = UNTIL_PART.find(rule) ?: return null
+        val date = LocalDate.parse(m.groupValues[2], ICalTime.DATE)
+        if (m.groupValues[3].isEmpty() || m.groupValues[4].isEmpty()) return date
+        val utc = LocalDateTime.of(date, LocalTime.parse(m.groupValues[3], java.time.format.DateTimeFormatter.ofPattern("HHmmss")))
+        return Zones.localOf(utc.toInstant(ZoneOffset.UTC), rules).toLocalDate()
+    }
+
+    /** [rule] ending on [day], that day included ([until]); one without an UNTIL as it is. */
+    fun endingOn(rule: String, day: LocalDate, allDay: Boolean, zone: ZoneId): String =
+        UNTIL_PART.replace(rule) { m -> m.groupValues[1] + "UNTIL=" + until(day, allDay, zone) }
 
     /** A rule's UNTIL as written, or null when it has none. */
     fun untilOf(rule: String?): String? = rule?.let { UNTIL_PART.find(it)?.value?.trimStart(';')?.uppercase() }

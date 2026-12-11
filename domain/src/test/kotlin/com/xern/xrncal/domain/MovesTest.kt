@@ -160,6 +160,45 @@ class MovesTest {
         )
     }
 
+    /** The second Tuesday of each month at 09:00 to 9 Feb 2027, without 10 Nov, 12 Jan moved to 11:00. */
+    private val secondTuesdays = ics(
+        vevent(
+            "UID:n-1", "SUMMARY:Review", "RRULE:FREQ=MONTHLY;BYDAY=2TU;UNTIL=20270209T125959Z", "EXDATE;TZID=Australia/Sydney:20261110T090000",
+            "DTSTART;TZID=Australia/Sydney:20261013T090000", "DTEND;TZID=Australia/Sydney:20261013T100000",
+        ),
+        vevent(
+            "UID:n-1", "SUMMARY:Review", "RECURRENCE-ID;TZID=Australia/Sydney:20270112T090000",
+            "DTSTART;TZID=Australia/Sydney:20270112T110000", "DTEND;TZID=Australia/Sydney:20270112T120000",
+        ),
+    )
+
+    @Test
+    fun allEventsOfAnNthWeekdaySeriesGoWhereTheDraggedDateWent() {
+        // The second Tuesday, 8 Dec, dragged to Monday the 7th: the first Monday, every month. It
+        // went by the series' first date, 13 Oct, a day earlier the second Monday: the 7th became the 14th.
+        val occ = only(secondTuesdays, "2026-12-08")
+        val text = timed(secondTuesdays, occ, Scope.ALL, "2026-12-07", minute(9))
+        assertTrue(text, text.contains("BYDAY=1MO"))
+        // 2 Nov stays deleted, the changed 12 Jan keeps its 11:00, the last is 1 Feb (1 Mar isn't).
+        assertEquals(
+            listOf("2026-10-05T09:00", "2026-12-07T09:00", "2027-01-12T11:00", "2027-02-01T09:00"),
+            starts(text, "2026-09-01", "2027-03-31"),
+        )
+    }
+
+    @Test
+    fun anNthWeekdaySeriesDraggedIntoTheMonthBeforeGoesThereEveryMonth() {
+        // 8 Dec dragged back to Monday 30 Nov, the last Monday of November: each date to the last
+        // Monday of the month before its own.
+        val occ = only(secondTuesdays, "2026-12-08")
+        val text = timed(secondTuesdays, occ, Scope.ALL, "2026-11-30", minute(9))
+        assertTrue(text, text.contains("BYDAY=-1MO"))
+        assertEquals(
+            listOf("2026-09-28T09:00", "2026-11-30T09:00", "2027-01-12T11:00", "2027-01-25T09:00"),
+            starts(text, "2026-09-01", "2027-03-31"),
+        )
+    }
+
     @Test
     fun thisAndFollowingSplitsTheSeriesAtTheDraggedDate() {
         val occ = only(mondays, "2026-11-16")
