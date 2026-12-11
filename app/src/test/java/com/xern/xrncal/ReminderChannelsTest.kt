@@ -110,4 +110,14 @@ class ReminderChannelsTest {
         assertEquals("Fixtures", notes.getNotificationChannel(ReminderChannels.id("feed:1")).name)
         assertEquals("Deadlines", notes.getNotificationChannel(ReminderChannels.id(deadlines)).name)
     }
+
+    /** Android 12 knows no notification permission, so it calls it refused: "Autostart off" never showed there. */
+    @Test
+    fun whetherNotificationsShowIsAndroidsSwitchAndNotAPermissionItMayNotKnow() {
+        Shadows.shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        Shadows.shadowOf(notes).setNotificationsEnabled(true)
+        assertTrue(ReminderNotes.allowed(context))
+        Shadows.shadowOf(notes).setNotificationsEnabled(false)
+        assertFalse(ReminderNotes.allowed(context))
+    }
 }
