@@ -1,6 +1,5 @@
 package com.xern.xrncal.work
 
-import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import com.xern.xrncal.MainActivity
 import com.xern.xrncal.R
 import com.xern.xrncal.XrnCalApp
@@ -166,8 +164,9 @@ object ReminderNotes {
         return id
     }
 
+    /** Reminders may show. Android 12 has no permission for it, and calls one it doesn't know refused: only its own switch counts. */
     fun allowed(context: Context): Boolean =
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
     const val SNOOZE = "com.xern.xrncal.SNOOZE"
 
