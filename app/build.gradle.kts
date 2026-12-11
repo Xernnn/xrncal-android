@@ -47,9 +47,9 @@ android {
         debug {
             signingConfigs.findByName("xrn")?.let { signingConfig = it }
         }
-        // Not shrunk yet: R8 hasn't been checked against a round trip of stored calendars.
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("xrn")?.let { signingConfig = it }
         }
@@ -129,4 +129,51 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     robolectricJars(libs.robolectric.android.all) { isTransitive = false }
     testImplementation(libs.kotlinx.coroutines.core)
+}
+
+// What something builds by reflection, which R8 removes unless a keep rule names its constructor.
+// xrnimg's first release crashed at every start that way. Debug builds and Robolectric never shrink, so
+// only a release shows it: this reads R8's seeds (what keep rules hold) and fails on any missing.
+//     ./gradlew :app:checkReleaseKeeps
+tasks.register("checkReleaseKeeps") {
+    group = "verification"
+    description = "Fails when R8 would drop a constructor that is only ever called by reflection."
+    dependsOn("minifyReleaseWithR8", "processReleaseMainManifest")
+    val seeds = layout.buildDirectory.file("outputs/mapping/release/seeds.txt").get().asFile
+    val manifest = layout.buildDirectory.file(
+        "intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml").get().asFile
+    val sources = file("src/main/java")
+    inputs.files(seeds, manifest)
+    inputs.dir(sources)
+    doLast {
+        val kept = seeds.readLines().map { it.trim() }.toSet()
+        val wanted = mutableListOf(
+            // Room: Room.databaseBuilder makes the generated <Name>_Impl with Class.newInstance().
+            "com.xern.xrncal.data.CalendarDatabase_Impl: CalendarDatabase_Impl()",
+            "androidx.work.impl.WorkDatabase_Impl: WorkDatabase_Impl()",
+            // WorkManager: the input merger is named in each stored WorkSpec, made by its name.
+            "androidx.work.OverwritingInputMerger: OverwritingInputMerger()",
+        )
+        // WorkManager's default WorkerFactory: each of the app's workers, by (Context, WorkerParameters).
+        val worker = Regex("""class\s+(\w+)\s*\([^)]*\)\s*:\s*(?:CoroutineWorker|Worker|ListenableWorker)\(""")
+        sources.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
+            val text = file.readText()
+            val pkg = Regex("""^package\s+([\w.]+)""", RegexOption.MULTILINE).find(text)?.groupValues?.get(1)
+            worker.findAll(text).forEach {
+                val name = it.groupValues[1]
+                wanted += "$pkg.$name: $name(android.content.Context,androidx.work.WorkerParameters)"
+            }
+        }
+        // androidx.startup: each initializer the merged manifest names, made with no arguments.
+        Regex("""android:name="([\w.$]+)"\s+android:value="androidx.startup"""").findAll(manifest.readText()).forEach {
+            val name = it.groupValues[1]
+            wanted += "$name: ${name.substringAfterLast('.')}()"
+        }
+        val missing = wanted.filter { it !in kept }
+        if (missing.isNotEmpty()) {
+            throw GradleException("R8 drops constructors only reflection calls (the app would crash where they are " +
+                "made). Keep them in app/proguard-rules.pro:\n" + missing.joinToString("\n") { "  $it" })
+        }
+        println("R8 keeps all ${wanted.size} constructors built by reflection")
+    }
 }
