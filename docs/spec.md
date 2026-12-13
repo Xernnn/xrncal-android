@@ -23,7 +23,7 @@ Options item 11).
 
 In:
 
-- One CalDAV account (any server; tested against Radicale 3.8.1) and one local calendar on the
+- One CalDAV account (any server; tested against Radicale 3.9.3) and one local calendar on the
   phone that never leaves it.
 - Month (the default), List, Week and Day views; swipe between periods; Today; the drawer with
   views, calendars (colour, on/off) and holiday calendars; search.
@@ -345,7 +345,7 @@ on.
   the span for 17 zones), bounded recurrence (the same dates as lib-recur's own walk for 37 rules,
   and the cost limits), expansion across summer time, UNTIL in zones, Windows zone names; and the
   iCalendar round trip, edits, repeat rules, the month grid, the list and the time grid.
-- `app/`: the sync engine against a real **Radicale 3.8.1** started on a free port with a
+- `app/`: the sync engine against a real **Radicale 3.9.3** started on a free port with a
   throwaway folder and a made-up user (skipped when it isn't installed; `XRNCAL_RADICALE` names
   its executable): discovery, the first sync, incremental sync, an offline edit sent later, a
   412 conflict, a series with an override, deletes both ways, a home that answers 404 or lists
@@ -356,7 +356,7 @@ on.
   links and feeds themselves in `domain/` (`FeedsTest`), schema 2 opened by schema 3
   (`DatabaseMigrationTest`), the channels per calendar (`ReminderChannelsTest`), the dot
   (`PendingMarkTest`), the text shared (`ShareTextTest`) and the month picker (`JumpTest`).
-- CI (GitHub Actions) installs Radicale 3.8.1 with pip and runs every test and a debug build.
+- CI (GitHub Actions) installs Radicale 3.9.3 with pip and runs every test and a debug build.
   Robolectric runs offline on the Android jar Gradle resolves (and CI's Gradle cache keeps): its
   own download from Maven Central failed a run now and then.
 

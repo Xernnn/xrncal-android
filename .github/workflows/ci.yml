@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The sync tests run the phone's engine against a real Radicale 3.8.1, the version the
+      # The sync tests run the phone's engine against a real Radicale 3.9.3, the version the
       # owner's server runs; without it they would be skipped, so CI installs it first.
       - uses: actions/setup-python@v7
         with:
@@ -23,7 +23,7 @@ jobs:
 
       - name: Radicale for the sync tests
         run: |
-          pip install --quiet radicale==3.8.1
+          pip install --quiet radicale==3.9.3
           echo "XRNCAL_RADICALE=$(command -v radicale)" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v6
