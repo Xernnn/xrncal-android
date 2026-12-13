@@ -39,10 +39,10 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The phone's sync engine against a real Radicale 3.8.1, started here on a free port with a
+ * The phone's sync engine against a real Radicale 3.9.3, started here on a free port with a
  * throwaway folder and a made-up user. "The laptop" is another client writing to the same server.
  * Skipped where Radicale isn't installed: XRNCAL_RADICALE names its executable, else `radicale`
- * on the PATH (`python3 -m venv <dir> && <dir>/bin/pip install radicale==3.8.1`).
+ * on the PATH (`python3 -m venv <dir> && <dir>/bin/pip install radicale==3.9.3`).
  */
 class RadicaleTest {
     private lateinit var dir: File

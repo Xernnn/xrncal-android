@@ -61,7 +61,7 @@ Calendar's layouts it copies.
 
 ## Sync
 
-One CalDAV account (any server; tested against Radicale 3.8.1) and one calendar on the phone that
+One CalDAV account (any server; tested against Radicale 3.9.3) and one calendar on the phone that
 never leaves it. The app finds the calendars from the server's address (`/.well-known/caldav`,
 then the principal's calendar home), keeps each event's iCalendar text as the server sent it, and
 sends changes back with `If-Match`, so it never writes over an edit made elsewhere: that becomes a
@@ -94,9 +94,9 @@ was.
 ./gradlew :app:assembleDebug
 ```
 
-The sync tests start Radicale 3.8.1 on a free port with a throwaway folder and a made-up user,
+The sync tests start Radicale 3.9.3 on a free port with a throwaway folder and a made-up user,
 and are skipped when it isn't installed: `python3 -m venv <dir> && <dir>/bin/pip install
-radicale==3.8.1`, then run the tests with `XRNCAL_RADICALE=<dir>/bin/radicale` (or have
+radicale==3.9.3`, then run the tests with `XRNCAL_RADICALE=<dir>/bin/radicale` (or have
 `radicale` on the `PATH`). CI does this on every push.
 
 The domain tests carry the laptop app's own test vectors (lunar dates, anniversaries, all-day
