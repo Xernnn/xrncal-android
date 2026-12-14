@@ -186,9 +186,9 @@ fun DrawerContent(
     Column(Modifier.fillMaxHeight().width(280.dp).background(ink.sheet).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(8.dp))
         DrawerItem(Icons.AutoMirrored.Outlined.ViewList, "List", view == View.LIST) { onView(View.LIST) }
-        DrawerItem(Icons.Outlined.CalendarMonth, "Month", view == View.MONTH) { onView(View.MONTH) }
-        DrawerItem(Icons.Outlined.CalendarViewWeek, "Week", view == View.WEEK) { onView(View.WEEK) }
         DrawerItem(Icons.Outlined.CalendarViewDay, "Day", view == View.DAY) { onView(View.DAY) }
+        DrawerItem(Icons.Outlined.CalendarViewWeek, "Week", view == View.WEEK) { onView(View.WEEK) }
+        DrawerItem(Icons.Outlined.CalendarMonth, "Month", view == View.MONTH) { onView(View.MONTH) }
         DrawerItem(Icons.Outlined.GridView, "Year", view == View.YEAR) { onView(View.YEAR) }
         HorizontalDivider(color = ink.line, modifier = Modifier.padding(vertical = 6.dp))
         DrawerItem(Icons.Outlined.Search, "Search", false, onSearch)

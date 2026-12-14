@@ -64,8 +64,8 @@ here when it isn't this year), then on the right `+` (new event) and the Today b
 glyph with today's day number in it. One Calendar's third icon, a colour filter, is left for
 phase 2. There is no floating add button and no bottom bar.
 
-**Drawer** (from the left, by the menu button or a swipe from the edge): the views List, Month,
-Week, Day (the selected one highlighted in a light accent tint), then Search and Sync, then
+**Drawer** (from the left, by the menu button or a swipe from the edge): the views List, Day,
+Week, Month, Year (the owner's order, 2026-12-15; the selected one highlighted in a light accent tint), then Search and Sync, then
 Settings. One Calendar's drawer holds no calendar list (its colour filter does that); the brief
 for this app asks for one, so below the views come the calendars, each with its colour and a
 switch, grouped by account (the server's name, then "Phone"), and the holiday calendars.
