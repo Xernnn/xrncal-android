@@ -8,7 +8,6 @@ import android.widget.ListView
 import android.widget.TextView
 import com.xern.xrncal.data.Settings
 import com.xern.xrncal.domain.Occurrence
-import com.xern.xrncal.domain.TimeLink
 import com.xern.xrncal.work.WidgetInput
 import com.xern.xrncal.work.Widgets
 import java.io.File
@@ -179,16 +178,33 @@ class AgendaWidgetTest {
     }
 
     @Test
-    fun aChipOpensItsEventAndADateItsDay() {
+    fun everyTapOpensTheWeekView() {
         val root = draw("agenda-taps", input(dark, fortnight), clicks = true)
-        val row = root.findViewById<ListView>(R.id.widget_list).getChildAt(0)
-        val day = tap(row.findViewById(R.id.day_date))
-        assertEquals(android.content.Intent.ACTION_VIEW, day.action)
-        assertEquals(thursday, TimeLink.day(day.data.toString(), utc))
+        val list = root.findViewById<ListView>(R.id.widget_list)
+        val row = list.getChildAt(0)
+        fun week(i: android.content.Intent) = i.getLongExtra(MainActivity.WEEK, 0)
+        // A day's date, one of its events, and the row around them: that day's week.
+        val date = tap(row.findViewById(R.id.day_date))
+        assertEquals(MainActivity::class.java.name, date.component?.className)
+        assertEquals(thursday.toEpochDay(), week(date))
+        assertNull(date.getStringExtra(MainActivity.OPEN))
         val chip = tap(row.findViewById<android.view.ViewGroup>(R.id.day_events).getChildAt(2).findViewById(R.id.chip))
-        assertEquals(MainActivity::class.java.name, chip.component?.className)
-        assertEquals("Gym", chip.getStringExtra(MainActivity.OPEN))
-        assertEquals(Instant.parse("2026-11-26T17:30:00Z").toEpochMilli(), chip.getLongExtra(MainActivity.START, -1))
+        assertEquals(thursday.toEpochDay(), week(chip))
+        assertNull(chip.getStringExtra(MainActivity.OPEN))
+        assertTrue(list.performItemClick(list.getChildAt(1), 1, list.adapter.getItemId(1)))
+        val second = Shadows.shadowOf(context).nextStartedActivity
+        assertEquals(thursday.plusDays(1).toEpochDay(), week(second))
+        // The frame around the list: this week.
+        assertEquals(MainActivity.THIS_WEEK, week(tap(root.findViewById(R.id.widget_root))))
+    }
+
+    @Test
+    fun theDateAndMonthWidgetsOpenTheWeekViewToo() {
+        val host = AppWidgetHostView(context)
+        val date = Widgets.date(context, input(dark, fortnight)).apply(context, host)
+        assertEquals(MainActivity.THIS_WEEK, tap(date.findViewById(R.id.widget_root)).getLongExtra(MainActivity.WEEK, 0))
+        val month = Widgets.month(context, input(dark, fortnight), 250 to 250).apply(context, host)
+        assertEquals(MainActivity.THIS_WEEK, tap(month.findViewById(R.id.widget_root)).getLongExtra(MainActivity.WEEK, 0))
     }
 
     @Test

@@ -197,6 +197,18 @@ fun App(graph: Graph) {
         }
     }
 
+    // A widget, tapped anywhere: the Week view on the week it names, over anything open.
+    LaunchedEffect(Unit) {
+        graph.weekAsked.collect { day ->
+            stack.clear()
+            popup = null
+            asking = null
+            anchorState.jump(day)
+            view = View.WEEK
+            drawer.close()
+        }
+    }
+
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
     BackHandler(enabled = stack.isEmpty() && drawer.isOpen) { scope.launch { drawer.close() } }
 

@@ -649,8 +649,8 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
   - A day left with nothing disappears, as empty days do. With nothing at all coming,
     "No events". At most 80 rows (each day and each event one) over 7 or 14 days, 171 over 30
     (a month of three events a day is about 85 KB of RemoteViews, far under the binder's 1 MB).
-  - Tapping a chip opens the event; tapping a date opens the Day view on it (the time link of
-    item 3 under "Other apps"); the empty part opens the app.
+  - A tap anywhere opens the Week view (the owner's choice, 2026-12-15): on a day (its date, a
+    chip, or the row around them) the week holding it, anywhere else this week.
   - Kept right without waking the phone: the agenda books its next redraw for when the next timed
     event on it ends and leaves the list, nothing when none will. The alarms are non-wakeup
     `AlarmManager.set(RTC)` alarms, so no exact-alarm permission; Android may deliver those as
@@ -661,8 +661,8 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
     the widget theme (muted text at 70 % of the text colour, the moons' teal and gold). Corners of
     22 dp.
 - **Month**: this month as a grid with each day's events as coloured bars, drawn as a picture of
-  the widget's size; tapping opens the app on the month.
-- **Date icon**: today's weekday and date in a calendar glyph; tapping opens the app.
+  the widget's size; tapping opens the Week view on this week.
+- **Date icon**: today's weekday and date in a calendar glyph; tapping opens the Week view on this week.
 - Widget options: theme (dark or light), text colour, background colour and opacity, the
   agenda's days ahead (7, 14 or 30), and which calendars show. Widgets are drawn again after every sync and change, and at midnight; the
   agenda also when an event on it ends.

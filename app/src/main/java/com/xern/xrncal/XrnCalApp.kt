@@ -142,6 +142,14 @@ class Graph(
         days.ask(DayAsked(TimeLink.day(uri, settings.value.zoneId()) ?: return, TimeLink.uid(uid), at))
     }
 
+    private val weeks = Requests<LocalDate>()
+
+    /** A week a widget asked to see: the Week view on the week holding the day it gives, held the same way. */
+    val weekAsked: Flow<LocalDate> = weeks.flow
+
+    /** A widget was tapped: the Week view on [day]'s week, or this week's with none. */
+    fun openWeek(day: LocalDate?) = weeks.ask(day ?: clock().atZone(settings.value.zoneId()).toLocalDate())
+
     /** Something changed on this phone: to the server soon, and the alarm follows it now. */
     private fun changedHere() {
         syncSoon()
