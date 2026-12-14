@@ -21,18 +21,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CalendarViewDay
 import androidx.compose.material.icons.outlined.CalendarViewWeek
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -232,13 +232,10 @@ private fun FeedRow(f: Subscription, look: Look, refreshing: Boolean, onRefresh:
 /** "Remove …?", asked before a subscription and its events leave the phone. */
 @Composable
 fun RemoveFeedDialog(name: String, onRemove: () -> Unit, onDismiss: () -> Unit) {
-    val ink = LocalInk.current
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Remove $name?", style = type(18, FontWeight.SemiBold, ink.text)) },
-        confirmButton = { TextButton(onClick = onRemove) { Text("Remove", style = type(14, FontWeight.Medium, ink.warn)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
-    )
+    PopupSheet(onDismiss) {
+        PopupHeader("Remove $name?")
+        PopupButtons(onDismiss, "Remove", onRemove, danger = true)
+    }
 }
 
 /**
@@ -248,17 +245,20 @@ fun RemoveFeedDialog(name: String, onRemove: () -> Unit, onDismiss: () -> Unit) 
 @Composable
 fun SignOutDialog(unsent: Int, onSignOut: () -> Unit, onDismiss: () -> Unit) {
     val ink = LocalInk.current
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Sign out?", style = type(18, FontWeight.SemiBold, ink.text)) },
-        text = if (unsent > 0) {
-            { Text(if (unsent == 1) "1 change not sent" else "$unsent changes not sent", style = type(15, color = ink.warn)) }
-        } else {
-            null
-        },
-        confirmButton = { TextButton(onClick = onSignOut) { Text("Sign out", style = type(14, FontWeight.Medium, ink.warn)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
-    )
+    PopupSheet(onDismiss) {
+        PopupHeader("Sign out?")
+        if (unsent > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).background(ink.warn.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CloudOff, contentDescription = null, tint = ink.warn, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(if (unsent == 1) "1 change not sent" else "$unsent changes not sent", style = type(15, FontWeight.Medium, ink.warn))
+            }
+        }
+        PopupButtons(onDismiss, "Sign out", onSignOut, danger = true)
+    }
 }
 
 /** An Options page: One Calendar's blue bar with back and the page's name, then its rows. */
@@ -297,7 +297,7 @@ fun Choose(label: String, value: String, options: List<String>, onPick: (Int) ->
             }
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = ink.muted)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, o ->
                 DropdownMenuItem(text = { Text(o, style = type(15)) }, onClick = {
                     open = false
