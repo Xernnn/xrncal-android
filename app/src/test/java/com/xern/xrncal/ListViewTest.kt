@@ -107,6 +107,34 @@ class ListViewTest {
     }
 
     @Test
+    fun aBusyCalendarStaysOnItsDateWhileMonthsAreReadInAboveIt() {
+        // Two events a day for three years: half a year read in above is hundreds of rows.
+        val busy = generateSequence(LocalDate.parse("2025-01-01")) { it.plusDays(1) }.takeWhile { it.isBefore(LocalDate.parse("2028-01-01")) }
+            .flatMap { day -> listOf(event(day), event(day).copy(resourceId = "r2-$day", title = "Call $day", start = event(day).start.plusSeconds(7200), end = event(day).end.plusSeconds(7200))) }.toList()
+        var reads = 0
+        compose.setContent {
+            XrnTheme(dark = true) {
+                Box(Modifier.size(400.dp, 700.dp).testTag("page")) {
+                    ListScreen(
+                        YearMonth.from(wednesday), Anchor(wednesday), DayOfWeek.MONDAY, look, null,
+                        read = { from, to -> reads++; between(busy, from, to) },
+                        dayWithEvents = { _, _, _ -> null },
+                        monthEvents = { from, to -> between(busy, from, to) },
+                        onEvent = {}, onMonth = { if (months.lastOrNull() != it) months += it },
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("25 WEDNESDAY").assertIsDisplayed()
+        compose.onNodeWithText("Visit 2026-11-25").assertIsDisplayed()
+        assertEquals(listOf(YearMonth.of(2026, 11)), months)
+        // The first half-year, then one more above it: no more until the owner scrolls near an end.
+        assertTrue("$reads reads", reads <= 2)
+    }
+
+    @Test
     fun aDateTappedInTheSmallMonthBringsTheListThereEveryTime() {
         list()
         scrollDown(1, by = 250f)

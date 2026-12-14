@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -224,6 +225,8 @@ fun ListScreen(
     var window by remember { mutableStateOf(AgendaWindow(start)) }
     // The date to bring to the top once its days are read; null once it is there.
     var target by remember { mutableStateOf<LocalDate?>(start) }
+    // The row at the top (its key) and how far into it, while months read in above come in.
+    var keep by remember { mutableStateOf<Pair<String, Int>?>(null) }
     // The month at the list's top, which the small month shows.
     var listMonth by remember { mutableStateOf(YearMonth.from(start)) }
     // Whether the owner scrolled the list since it was last sent somewhere: only then does the small month follow it.
@@ -265,11 +268,23 @@ fun ListScreen(
         listState.requestScrollToItem(Agenda.indexOf(r.rows, t))
         target = null
     }
+    // Months read in above the top row: it stays where it was, by its key, before the rows are laid
+    // out. The list kept it by itself only when it found it near its old place; half a year of a
+    // busy calendar is hundreds of rows, so it stayed at the old place instead, half a year back,
+    // near the top again, and read on and on up.
+    SideEffect {
+        val r = reading
+        val k = keep ?: return@SideEffect
+        if (r == null || r.window != window) return@SideEffect
+        val at = r.rows.indexOfFirst { it.key == k.first }
+        if (at >= 0) listState.requestScrollToItem(at, k.second)
+        keep = null
+    }
     // Near either end, more is read.
     LaunchedEffect(listState) {
         snapshotFlow {
             val info = listState.layoutInfo
-            if (target != null) null else Triple(info.visibleItemsInfo.firstOrNull()?.index ?: 0, info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
+            if (target != null || keep != null) null else Triple(info.visibleItemsInfo.firstOrNull()?.index ?: 0, info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
         }.collect { shown ->
             val (first, last, count) = shown ?: return@collect
             // Not laid out yet.
@@ -278,7 +293,9 @@ fun ListScreen(
             if (r.window != window) return@collect
             // Laid out with other rows than these yet (none when it opens): reading on from them read both ways at once.
             if (count != r.rows.size) return@collect
-            window = r.window.next(first, last, count, r.rows.firstOrNull()?.date, r.rows.lastOrNull()?.date, r.earlier, r.later)
+            val next = r.window.next(first, last, count, r.rows.firstOrNull()?.date, r.rows.lastOrNull()?.date, r.earlier, r.later)
+            if (next.from.isBefore(r.window.from)) r.rows.getOrNull(listState.firstVisibleItemIndex)?.let { keep = it.key to listState.firstVisibleItemScrollOffset }
+            window = next
         }
     }
     // The small month follows the list as it is scrolled.
