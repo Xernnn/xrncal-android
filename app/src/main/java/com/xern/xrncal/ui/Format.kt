@@ -13,6 +13,20 @@ import java.util.Locale
 
 /** Dates and times as the screens write them: short, in English, the clock as Settings say. */
 object Format {
+    /** [minutes] past midnight on the clock; 1440 as the next midnight. */
+    fun clockMinutes(minutes: Int, h24: Boolean): String = (minutes % (24 * 60)).let { time(java.time.LocalTime.of(it / 60, it % 60), h24) }
+
+    /** [minutes] as the laptop's resize label writes a length: "45m", "1h", "1h 30m". */
+    fun length(minutes: Int): String {
+        val h = minutes / 60
+        val m = minutes % 60
+        return when {
+            h > 0 && m > 0 -> "${h}h ${m}m"
+            h > 0 -> "${h}h"
+            else -> "${m}m"
+        }
+    }
+
     private val L = Locale.ENGLISH
 
     fun is24(context: Context, clock: Clock): Boolean = when (clock) {

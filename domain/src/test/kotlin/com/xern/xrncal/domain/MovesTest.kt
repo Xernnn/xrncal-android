@@ -1,5 +1,6 @@
 package com.xern.xrncal.domain
 
+import com.xern.xrncal.domain.ical.ICalParser
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -435,5 +436,49 @@ class MovesTest {
         val trip = ics(vevent("UID:t-1", "SUMMARY:Trip", "DTSTART;VALUE=DATE:20261124", "DTEND;VALUE=DATE:20261126"))
         val t = expand(trip, "2026-11-24", "2026-11-24", sydney).single()
         assertEquals(listOf(d("2026-12-01") to d("2026-12-02")), expand(days(trip, t, Scope.ALL, 7), "2026-11-20", "2026-12-31", sydney).map { it.firstDay to it.lastDay })
+    }
+
+    @Test
+    fun aStartSnapsToTheQuarterHourBetweenMidnightAndTheEnd() {
+        assertEquals(minute(8, 30), Moves.snapStart(517f, minute(10)))
+        assertEquals(minute(9, 45), Moves.snapStart(700f, minute(10)))
+        assertEquals(0, Moves.snapStart(-40f, minute(10)))
+        // An end off the grid: the quarter at least a quarter hour before it.
+        assertEquals(minute(9, 30), Moves.snapStart(700f, minute(9, 50)))
+        assertEquals(minute(23, 45), Moves.snapStart(1500f, 1440))
+    }
+
+    @Test
+    fun pickedHoursRunFromTheEarlierEndToTheLaterAndHoldTheQuarterHeld() {
+        assertEquals(minute(10) to minute(11, 30), Moves.pick(minute(10), 688f))
+        assertEquals(minute(9) to minute(10, 15), Moves.pick(minute(10), 545f))
+        assertEquals(minute(10) to minute(10, 15), Moves.pick(minute(10), 604f))
+        assertEquals(minute(9, 45) to minute(10, 15), Moves.pick(minute(10), 590f))
+        assertEquals(minute(23, 45) to 1440, Moves.pick(minute(23, 45), 2000f))
+        assertEquals(0 to minute(0, 15), Moves.pick(0, -100f))
+        assertEquals(minute(10, 15), Moves.quarter(616.5f))
+        assertEquals(minute(23, 45), Moves.quarter(1500f))
+    }
+
+    @Test
+    fun aDraggedStartChangesOnlyTheStart() {
+        val occ = only(meeting, "2026-11-24")
+        val draft = Edits.draftOf(ParsedResource(ICalParser.parse(meeting), sydney), occ, sydney)
+        val moved = Moves.start(draft, occ, sydney, d("2026-11-24"), minute(7, 45))
+        assertEquals(java.time.LocalTime.of(7, 45), moved.startTime)
+        assertEquals(draft.endDate to draft.endTime, moved.endDate to moved.endTime)
+    }
+
+    @Test
+    fun aBareCopyKeepsTheTitleAndALengthThatFitsTheDay() {
+        val zone = sydney
+        val full = EventDraft("Shift", false, d("2026-11-24"), java.time.LocalTime.of(22, 10), d("2026-11-25"), java.time.LocalTime.of(6, 0), zone, rrule = "FREQ=DAILY", reminders = listOf(EventReminder(30)), location = "Depot", notes = "Keys", color = 1)
+        val copy = Moves.bareCopy(full, zone)
+        assertEquals(EventDraft("Shift", false, d("2026-11-24"), java.time.LocalTime.of(22, 10), d("2026-11-24"), java.time.LocalTime.of(23, 55), zone), copy)
+        // One that fits stays as long; one starting at 23:50 is a quarter hour, past midnight.
+        val short = full.copy(endDate = d("2026-11-24"), endTime = java.time.LocalTime.of(23, 0))
+        assertEquals(java.time.LocalTime.of(23, 0), Moves.bareCopy(short, zone).endTime)
+        val late = Moves.bareCopy(full.copy(startTime = java.time.LocalTime.of(23, 50)), zone)
+        assertEquals(d("2026-11-25") to java.time.LocalTime.of(0, 5), late.endDate to late.endTime)
     }
 }

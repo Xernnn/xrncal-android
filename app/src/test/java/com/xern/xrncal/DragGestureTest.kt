@@ -70,6 +70,7 @@ class DragGestureTest {
     private val drops = mutableListOf<Drop>()
     private val opened = mutableListOf<String>()
     private val slots = mutableListOf<Pair<LocalDate, Int>>()
+    private val ranges = mutableListOf<Triple<LocalDate, Int, Int>>()
     private val scroll = ScrollState(0)
     private val pager = PagerState(currentPage = 1) { 3 }
 
@@ -78,7 +79,7 @@ class DragGestureTest {
         XrnTheme(dark = true) {
             Box(Modifier.size(400.dp, 700.dp).testTag("page")) {
                 HorizontalPager(pager) { page ->
-                    TimeGridPage(days.map { it.plusWeeks(page - 1L) }, events, look, lunch.start, { opened += it.title }, { day, h -> slots += day to h }, scroll, 40.dp, onDrop = { drops += it }, timedMinutes = 45)
+                    TimeGridPage(days.map { it.plusWeeks(page - 1L) }, events, look, lunch.start, { opened += it.title }, { day, h -> slots += day to h }, scroll, 40.dp, onDrop = { drops += it }, timedMinutes = 45, onRange = { day, from, to -> ranges += Triple(day, from, to) })
                 }
             }
         }
@@ -133,6 +134,42 @@ class DragGestureTest {
         // Never shorter than a quarter hour.
         drag(Offset(b.center.x, b.bottom - 4f), Offset(0f, -200f))
         assertEquals(listOf(10 * 60 + 30, 8 * 60 + 30, 8 * 60 + 15).map { Drop.End(lunch, d("2026-11-25"), it) }, drops)
+    }
+
+    @Test
+    fun anEventHeldByItsTopEdgeStartsEarlierOrLater() {
+        grid(listOf(lunch))
+        val b = bounds("Lunch")
+        drag(Offset(b.center.x, b.top + 4f), Offset(0f, -62f))
+        // Across the days it stays on its own.
+        drag(Offset(b.center.x, b.top + 4f), Offset(-2 * col, 20f))
+        // Never shorter than a quarter hour.
+        drag(Offset(b.center.x, b.top + 4f), Offset(0f, 200f))
+        assertEquals(listOf(6 * 60 + 30, 8 * 60 + 30, 8 * 60 + 45).map { Drop.Start(lunch, d("2026-11-25"), it) }, drops)
+    }
+
+    @Test
+    fun onlyTheDayAnEventStartsOnHasItsTopEdge() {
+        val night = timed("Night", "2026-11-24T21:00", "2026-11-25T03:00")
+        grid(listOf(night))
+        // Wednesday's part, from midnight: held at its top, it moves.
+        val b = compose.onAllNodesWithTextBounds("Night").maxBy { it.left }
+        drag(Offset(b.center.x, b.top + 4f), Offset(0f, 40f))
+        assertEquals(listOf<Drop>(Drop.Timed(night, d("2026-11-25"), 0, d("2026-11-25"), 60)), drops)
+    }
+
+    @Test
+    fun emptyHoursHeldAndDraggedPickANewEventsTimes() {
+        grid(listOf(lunch))
+        val b = bounds("Lunch")
+        // Held in the quarter hour from 10:15 on the Wednesday: down to 11:45, then up to 09:00.
+        val at = Offset(b.center.x, b.top + 90f)
+        drag(at, Offset(0f, 60f))
+        drag(at, Offset(0f, -50f))
+        assertEquals(listOf(Triple(d("2026-11-25"), 10 * 60 + 15, 11 * 60 + 45), Triple(d("2026-11-25"), 9 * 60, 10 * 60 + 30)), ranges)
+        assertEquals(emptyList<Pair<LocalDate, Int>>(), slots)
+        assertEquals(0, scroll.value)
+        assertEquals(1, pager.currentPage)
     }
 
     @Test

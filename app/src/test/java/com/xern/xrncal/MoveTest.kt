@@ -158,4 +158,74 @@ class MoveTest {
         assertEquals(ics, store.everything().single().ics)
         assertEquals(0, changes)
     }
+
+    /** [d] copied as the app copies a drop: a date alone, or ([series]) the whole series. */
+    private fun copy(d: Drop, series: Boolean = false) =
+        runBlocking { events.copy(d.occurrence, series) { d.change(it, zone, 45, Reminders.Defaults(timed = 10, allDay = 900)) } }
+
+    @Test
+    fun aCopyIsANewEventThatSharesOnlyItsTitleAndUndoTakesItAway() = runBlocking {
+        calendar()
+        events.create("cal", draft("Dentist", "2026-11-24").copy(location = "Main St", notes = "Bring the card", color = 0xFF33B679.toInt(), reminders = listOf(EventReminder(30))))
+        val before = store.everything().single()
+        val o = day("2026-11-24").single()
+        val undo = copy(Drop.Timed(o, o.firstDay, 9 * 60, LocalDate.parse("2026-11-26"), 14 * 60))!!
+        assertEquals(listOf("2026-11-24T09:00", "2026-11-26T14:00"), times("2026-11-01", "2026-11-30"))
+        val made = day("2026-11-26").single()
+        assertEquals(listOf("Dentist", "", "", null), listOf(made.title, made.location, made.notes, made.color))
+        assertNull(made.reminders)
+        assertTrue(made.uid != o.uid)
+        // The old one wasn't touched, not even marked to be sent.
+        assertEquals(before, store.everything().first { it.id == before.id })
+        events.undo(undo)
+        assertEquals(listOf(before), store.everything())
+    }
+
+    @Test
+    fun aCopyOfALongEventStaysOnTheDayItStartsOn() = runBlocking {
+        calendar()
+        events.create("cal", draft("Shift", "2026-11-24").copy(endDate = LocalDate.parse("2026-11-25"), endTime = LocalTime.parse("05:00")))
+        val o = day("2026-11-24").first()
+        copy(Drop.Timed(o, o.firstDay, 9 * 60, LocalDate.parse("2026-11-26"), 22 * 60 + 10))
+        val made = all("2026-11-26", "2026-11-26")
+        assertEquals(listOf(Triple("2026-11-26T22:10", "2026-11-26T23:55", null)), made)
+    }
+
+    @Test
+    fun aCopyOfOneDateOfASeriesDoesntRepeatAndTheSeriesStays() = runBlocking {
+        calendar()
+        events.create("cal", draft("Standup", "2026-11-02", "FREQ=WEEKLY;COUNT=3"))
+        val before = store.everything().single()
+        val o = day("2026-11-09").single()
+        copy(Drop.Timed(o, o.firstDay, 9 * 60, LocalDate.parse("2026-11-10"), 15 * 60))
+        assertEquals(listOf("2026-11-02T09:00", "2026-11-09T09:00", "2026-11-10T15:00", "2026-11-16T09:00"), times("2026-11-01", "2026-11-30"))
+        assertEquals(before, store.everything().first { it.id == before.id })
+    }
+
+    @Test
+    fun aCopyOfTheWholeSeriesRepeatsFromWhereItWasDroppedUnderItsOwnUid() = runBlocking {
+        calendar()
+        events.create("cal", draft("Standup", "2026-11-02", "FREQ=WEEKLY;COUNT=3"))
+        val o = day("2026-11-09").single()
+        val undo = copy(Drop.Timed(o, o.firstDay, 9 * 60, LocalDate.parse("2026-11-10"), 15 * 60), series = true)!!
+        assertEquals(
+            listOf("2026-11-02T09:00", "2026-11-03T15:00", "2026-11-09T09:00", "2026-11-10T15:00", "2026-11-16T09:00", "2026-11-17T15:00"),
+            times("2026-11-01", "2026-11-30").sorted(),
+        )
+        assertEquals(2, store.everything().map { it.ics.lines().first { l -> l.startsWith("UID:") } }.toSet().size)
+        events.undo(undo)
+        assertEquals(listOf("2026-11-02T09:00", "2026-11-09T09:00", "2026-11-16T09:00"), times("2026-11-01", "2026-11-30"))
+    }
+
+    @Test
+    fun aDroppedDateOfASeriesMovesThatDateAloneAsTheAppDropsIt() = runBlocking {
+        calendar()
+        events.create("cal", draft("Standup", "2026-11-02", "FREQ=WEEKLY;COUNT=3"))
+        val o = day("2026-11-09").single()
+        drop(Drop.Start(o, o.firstDay, 8 * 60 + 15), Scope.THIS)
+        assertEquals(
+            listOf(Triple("2026-11-02T09:00", "2026-11-02T09:30", null), Triple("2026-11-09T08:15", "2026-11-09T09:30", null), Triple("2026-11-16T09:00", "2026-11-16T09:30", null)),
+            all("2026-11-01", "2026-11-30"),
+        )
+    }
 }

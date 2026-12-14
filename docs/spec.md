@@ -469,16 +469,29 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
   time zone, its start snaps to the quarter hour under the place it was held, and the hours scroll
   when the finger nears their top or bottom edge; in the week it moves across days too. An
   all-day bar in the week's strip moves by whole days. The drop is saved as the editor saves (pushed
-  to the server with the next sync); a repeating event asks This event / This and following / All
-  events as the editor does, "This event" making a changed date of the series. "Moved" with Undo
-  shows for a few seconds. Holidays and read-only calendars (subscriptions, shared read-only) don't
-  lift.
+  to the server with the next sync). As the laptop's drop (2026-12-15): a repeating event's drop
+  changes that date alone, without asking, a changed date of the series; and a timed event let go
+  at another time (in the hours, or on another day of the month) asks Move here or Copy here over
+  its title and new time (repeating: Move here, Copy this occurrence only, Copy the whole series;
+  dismissed, nothing changes). A copy is a new event in the same calendar that shares only the
+  title (no repeat, place, notes, colour or own reminders) and stays on the day it starts on, its
+  end at the last quarter hour before midnight at the latest; the whole series' copy keeps
+  everything and repeats from where it was dropped, under a UID of its own. "Moved", "Changed" or
+  "Copied" with Undo shows for a few seconds. Holidays and read-only calendars (subscriptions,
+  shared read-only) don't lift.
   - **The end** (round 9): held by its foot (the last third of the block, 16 dp at most), an event
     keeps its start and its end follows the finger by the quarter hour, from a quarter hour after
-    the start to midnight; the block shows both times and a grip. One over midnight has its edge on
-    the day it ends. Sideways the finger changes nothing (the laptop's rule: an edge that stretched
-    an event over days made 25-hour ones by mistake). The scope question is "Change" and the Undo
-    "Changed".
+    the start to midnight; the block shows both times, its length as the laptop's resize label
+    ("1h 30m") and a grip. One over midnight has its edge on the day it ends. Sideways the finger
+    changes nothing (the laptop's rule: an edge that stretched an event over days made 25-hour
+    ones by mistake). The Undo says "Changed".
+  - **The start** (2026-12-15, the laptop's top edge): held by its head, the same part at the top
+    on the day it starts, its end stays and its start follows the finger, from midnight to a
+    quarter hour before the end.
+  - **New events over the hours** (2026-12-15, the laptop's drag over empty hours): a long press on
+    an empty quarter hour, dragged up or down, picks the hours between, shown with their times,
+    and letting go opens a new event over them; let go where it was held, it is the tap's new event
+    at that hour.
   - **Between the all-day strip and the hours** (round 9), in the day view too. An all-day event
     dropped on the hours starts at the quarter hour it is dropped on and is as long as a new event
     (Options' default appointment length), however many days it had. A timed one dropped above the
@@ -490,8 +503,8 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
     days ahead. An event without a reminder stays without.
   - **In the month** (round 9): an event dragged to another day on screen keeps its time, or its
     days when it has several; the day under the finger is outlined.
-  - Left out: changing the day in the day view (it has one column), the top edge, dragging on to
-    another week or month, and an event behind a month's "+N".
+  - Left out: changing the day in the day view (it has one column), dragging on to another week
+    or month, and an event behind a month's "+N".
 
 ### 5. Top bar like One Calendar's
 

@@ -2,6 +2,7 @@ package com.xern.xrncal.ui
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -123,12 +124,17 @@ fun TimeGridPage(
     onDrop: ((Drop) -> Unit)? = null,
     timedMinutes: Int = EventLength.DEFAULT,
     lifted: Lift? = null,
+    onRange: ((LocalDate, Int, Int) -> Unit)? = null,
 ) {
     val ink = LocalInk.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     // The finger's gesture outlives recompositions, so it calls the newest of these.
     val drop by rememberUpdatedState(onDrop)
+    val slot by rememberUpdatedState(onSlot)
+    val range by rememberUpdatedState(onRange)
+    // The empty hours held and dragged over, while they are.
+    var pick by remember { mutableStateOf<Pick?>(null) }
     // The event held and dragged, while it is ([lifted]: one drawn mid-drag, for the previews).
     var lift by remember { mutableStateOf(lifted) }
     val strip = DayLayout.allDayStrip(days, occurrences, allDayOpen)
@@ -149,12 +155,43 @@ fun TimeGridPage(
                 if (dropped && l != null) l.drop(l.landing(scroll.value, width, days.size, hour), days)?.let { drop?.invoke(it) }
             },
         ).takeIf { onDrop != null }
-        Grid(days, occurrences, look, now, onEvent, onSlot, scroll, hourHeight, dayStart, strip, allDayOpen, onAllDayOpen, lift, { landing }, hold, timedMinutes)
+        val picker = Picker(
+            onStart = { p ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                pick = p
+            },
+            onMove = { y -> pick?.finger = y },
+            onEnd = { dropped ->
+                val p = pick
+                pick = null
+                if (dropped && p != null) {
+                    val (from, to) = p.range(scroll.value, hour)
+                    // Held and let go where it was: an event at that hour, as a tap makes.
+                    if (to - from == Moves.SNAP && from == p.anchor) slot(p.day, from / 60) else range?.invoke(p.day, from, to)
+                }
+            },
+        ).takeIf { onRange != null }
+        Grid(days, occurrences, look, now, onEvent, onSlot, scroll, hourHeight, dayStart, strip, allDayOpen, onAllDayOpen, lift, { landing }, hold, timedMinutes, pick, picker)
     }
 }
 
 /** What a held event's finger does: lifts it, moves it (a place in the [Lift]'s frame), lets it go (true: dropped). */
 private class Hold(val onLift: (Lift) -> Unit, val onMove: (Offset) -> Unit, val onEnd: (Boolean) -> Unit)
+
+/**
+ * Empty hours held on [day] (column [column]) at the quarter hour starting [anchor] minutes past
+ * midnight, and dragged: the finger [finger] px down from the hours' visible top.
+ */
+@androidx.compose.runtime.Stable
+class Pick(val column: Int, val day: LocalDate, val anchor: Int, finger: Float) {
+    var finger by mutableStateOf(finger)
+
+    /** The minutes picked, with the hours scrolled by [scroll] and [hour] px an hour (Moves.pick). */
+    fun range(scroll: Int, hour: Float): Pair<Int, Int> = Moves.pick(anchor, (finger + scroll) / hour * 60f)
+}
+
+/** What a finger on empty hours does after a long press: starts a [Pick], moves it (down from the hours' visible top), lets it go. */
+private class Picker(val onStart: (Pick) -> Unit, val onMove: (Float) -> Unit, val onEnd: (Boolean) -> Unit)
 
 /** The page itself: the days' headers, the all-day strip and the hours, with the event held ([lift]) where it would land. */
 @Composable
@@ -175,6 +212,8 @@ private fun Grid(
     landing: () -> Landing?,
     hold: Hold?,
     timedMinutes: Int,
+    pick: Pick?,
+    picker: Picker?,
 ) {
     val ink = LocalInk.current
     val density = LocalDensity.current
@@ -220,8 +259,18 @@ private fun Grid(
                         val y = l.finger.y
                         if (y >= edge) l.scrolls = true
                         // Over the strip it lands there, and the hours stay; an edge has no business up there.
-                        if (!l.scrolls || y < 0f && !l.edge) continue
+                        if (!l.scrolls || y < 0f && !l.anEdge) continue
                         val dy = Moves.autoScroll(y, viewport, edge, step)
+                        if (dy != 0f) scroll.scrollBy(dy)
+                    }
+                }
+            }
+            // So do picked hours.
+            if (pick != null) {
+                LaunchedEffect(pick) {
+                    while (true) {
+                        withFrameNanos { }
+                        val dy = Moves.autoScroll(pick.finger, viewport, edge, step)
                         if (dy != 0f) scroll.scrollBy(dy)
                     }
                 }
@@ -256,7 +305,18 @@ private fun Grid(
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight()
                                         .background(if (d == look.today && days.size > 1) ink.todayCell else androidx.compose.ui.graphics.Color.Transparent)
-                                        .pointerInput(d) { detectTapGestures { p -> onSlot(d, (p.y / (hourHeight.toPx())).toInt().coerceIn(0, 23)) } },
+                                        .pointerInput(d) { detectTapGestures { p -> onSlot(d, (p.y / (hourHeight.toPx())).toInt().coerceIn(0, 23)) } }
+                                        .then(
+                                            // Held and dragged, the hours between become a new event's, as the laptop's drag over them.
+                                            if (picker == null) Modifier
+                                            else Modifier.pointerInput(d, i, hourHeight) {
+                                                holdAndDrag(
+                                                    onLift = { pos -> picker.onStart(Pick(i, d, Moves.quarter(pos.y / hourHeight.toPx() * 60f), pos.y - scroll.value)) },
+                                                    onMove = { pos -> picker.onMove(pos.y - scroll.value) },
+                                                    onEnd = picker.onEnd,
+                                                )
+                                            },
+                                        ),
                                 ) {
                                     if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(ink.line))
                                 }
@@ -288,9 +348,14 @@ private fun Grid(
                                                 fun at(pos: Offset) = Offset(x.toPx() + pos.x, y.toPx() + pos.y - scroll.value)
                                                 holdAndDrag(
                                                     onLift = { pos ->
-                                                        // By its foot, on its last day: the edge that its end is dragged by.
-                                                        val edged = d == p.occurrence.lastDay && pos.y > size.height - minOf(size.height * EDGE_PART, EDGE_MOST.toPx())
-                                                        if (edged) {
+                                                        val part = minOf(size.height * EDGE_PART, EDGE_MOST.toPx())
+                                                        // By its foot, on its last day: the edge that its end is dragged by; by its head, on its first day, its start's.
+                                                        val edged = d == p.occurrence.lastDay && pos.y > size.height - part
+                                                        val headed = !edged && d == p.occurrence.firstDay && pos.y < part
+                                                        if (headed) {
+                                                            val end = ClockMinutes.ofDay(p.occurrence.end.atZone(look.zone), d)
+                                                            hold.onLift(Lift(p.occurrence, i, d, p.startMin, end - p.startMin, pos.y + 1.dp.toPx(), at(pos), startEdge = true))
+                                                        } else if (edged) {
                                                             val end = ClockMinutes.ofDay(p.occurrence.end.atZone(look.zone), d)
                                                             hold.onLift(Lift(p.occurrence, i, d, p.startMin, end - p.startMin, y.toPx() + pos.y - hourHeight.toPx() * (end / 60f), at(pos), edge = true))
                                                         } else {
@@ -328,6 +393,22 @@ private fun Grid(
                             if (at is Landing.End) {
                                 val length = at.minute - l.top
                                 Ghost(l.occurrence, look, l.top, length, Modifier.offset(x = col * l.column + 1.dp, y = hourHeight * (l.top / 60f) + 1.dp).width(col - 2.dp).height(hourHeight * (maxOf(length, DayLayout.MIN_MINUTES) / 60f) - 2.dp), end = at.minute)
+                            }
+                            if (at is Landing.Start) {
+                                val end = l.top + l.length
+                                val length = end - at.minute
+                                Ghost(l.occurrence, look, at.minute, length, Modifier.offset(x = col * l.column + 1.dp, y = hourHeight * (at.minute / 60f) + 1.dp).width(col - 2.dp).height(hourHeight * (maxOf(length, DayLayout.MIN_MINUTES) / 60f) - 2.dp), end = end, top = true)
+                            }
+                        }
+                        // The hours picked for a new event, with their times.
+                        pick?.let { p ->
+                            val (from, to) = p.range(scroll.value, with(density) { hourHeight.toPx() })
+                            Box(
+                                Modifier.offset(x = col * p.column + 1.dp, y = hourHeight * (from / 60f) + 1.dp).width(col - 2.dp).height(hourHeight * ((to - from) / 60f) - 2.dp)
+                                    .clip(RoundedCornerShape(3.dp)).background(ink.accent.copy(alpha = 0.25f))
+                                    .border(1.5.dp, ink.accent, RoundedCornerShape(3.dp)).padding(horizontal = 3.dp, vertical = 1.dp),
+                            ) {
+                                Text("${Format.clockMinutes(from, look.h24)} – ${Format.clockMinutes(to, look.h24)}", style = type(10, FontWeight.Medium, ink.text, lineHeight = 12.sp), maxLines = 2)
                             }
                         }
                         // The current time.
