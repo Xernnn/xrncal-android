@@ -101,7 +101,15 @@ rows of the screen. An end whose last six months had no events reads on to the n
 events further out (looked for a year out, then two, four and so on), so an empty half-year
 doesn't end it; it stops where there is none (the past before the first event), and goes no
 further than a hundred years (until 1.2.2 the list ended six months on; until 1.3.0 an empty
-half-year ended it). Tapping a date in the pinned month jumps the list to it, and Today to today.
+half-year ended it). Tapping a date in the pinned month brings the list to it, every time (until
+1.8.0 a second tap on the same date did nothing), scrolled there when its days are read and read
+anew from it when not; Today to today. Swiping the pinned month brings the list to that month's
+first day (today in this month). As the list is scrolled, the pinned month and the title follow
+the month at its top (1.8.0). It opens on its date (until 1.8.0 it could open at the end of what
+it had read: the list held only its blank foot before the days came, and kept that in view). An
+event held and dragged onto a date of the pinned month moves there by whole days, as in the month
+view (the date under the finger outlined; a timed event asks Move here or Copy here); let go
+elsewhere, it stays.
 
 **Week view.** One Calendar's phone app has week styles not shown in any public screenshot; its
 Windows app and reviews show a seven-day time grid with the all-day row on top and the hours on

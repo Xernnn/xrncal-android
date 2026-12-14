@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -51,7 +50,6 @@ import com.xern.xrncal.data.EventRepository
 import com.xern.xrncal.data.Problem
 import com.xern.xrncal.data.View
 import com.xern.xrncal.domain.Agenda
-import com.xern.xrncal.domain.AgendaWindow
 import com.xern.xrncal.domain.EntryContext
 import com.xern.xrncal.domain.LocationSuggestions
 import com.xern.xrncal.domain.TitleEmoji
@@ -302,64 +300,17 @@ fun App(graph: Graph) {
                             }
                         }
                         View.LIST -> {
-                            val pager = rememberPagerState(initialPage = Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(anchor)))) { 2 * Pages.MONTHS }
-                            val ym = months.plusMonths((pager.currentPage - Pages.MONTHS).toLong())
-                            title = Format.month(ym, today)
                             subtitle = null
-                            var from by remember { mutableStateOf(anchor) }
-                            Follow(pager, anchorState) { p ->
-                                val m = months.plusMonths((p - Pages.MONTHS).toLong())
-                                val start = if (m == YearMonth.from(today)) today else m.atDay(1)
-                                if (YearMonth.from(from) != m) from = start
-                                anchor = start
-                            }
-                            // One Calendar's agenda keeps going: six months from [from] at first, then six
-                            // more at whichever end comes into view (it used to stop six months on), on past
-                            // an empty half-year to the next day with events.
-                            var window by remember(from) { mutableStateOf(AgendaWindow(from)) }
-                            val read by produceState<ListRead?>(null, window, revision, settings.holidays) {
-                                val w = window
-                                val rows = Agenda.rows(Agenda.group(graph.events.occurrences(w.from, w.to), w.from, w.to))
-                                val earlier = if (w.emptyBefore(rows.firstOrNull()?.date)) graph.events.dayWithEvents(w.from, back = true, limit = w.oldest) else null
-                                val later = if (w.emptyAfter(rows.lastOrNull()?.date)) graph.events.dayWithEvents(w.to, back = false, limit = w.newest) else null
-                                value = ListRead(w, rows, earlier, later)
-                            }
-                            val rows = read?.rows.orEmpty()
-                            val listState = rememberLazyListState()
-                            // At [from] once its days are read; rows read in above it later keep the screen where it is.
-                            var placed by remember { mutableStateOf<LocalDate?>(null) }
-                            LaunchedEffect(read) {
-                                if (read?.window?.start == from && placed != from) {
-                                    listState.scrollToItem(Agenda.indexOf(rows, from))
-                                    placed = from
-                                }
-                            }
-                            LaunchedEffect(listState, read) {
-                                snapshotFlow {
-                                    val info = listState.layoutInfo
-                                    if (placed != from) null else Triple(info.visibleItemsInfo.firstOrNull()?.index ?: 0, info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
-                                }.collect { shown ->
-                                    val (first, last, count) = shown ?: return@collect
-                                    // Not laid out yet.
-                                    if (count == 0) return@collect
-                                    val r = read ?: return@collect
-                                    if (r.window != window) return@collect
-                                    window = r.window.next(first, last, count, rows.firstOrNull()?.date, rows.lastOrNull()?.date, r.earlier, r.later)
-                                }
-                            }
-                            todayAction = {
-                                if (from == today) scope.launch { listState.scrollToItem(Agenda.indexOf(rows, today)) }
-                                from = today
-                                scope.launch { pager.animateScrollToPage(Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(today)))) }
-                            }
-                            Column {
-                                HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
-                                    val m = months.plusMonths((page - Pages.MONTHS).toLong())
-                                    val grid = MonthLayout.weeks(m, firstDay, rows = null)
-                                    MiniMonth(m, firstDay, occurrences(graph, grid.first().first(), grid.last().last(), revision, settings.holidays), look) { d -> from = d }
-                                }
-                                AgendaRows(rows, look, ::open, listState)
-                            }
+                            ListScreen(
+                                months, anchorState, firstDay, look, revision to settings.holidays,
+                                read = { from, to -> graph.events.occurrences(from, to) },
+                                dayWithEvents = { day, back, limit -> graph.events.dayWithEvents(day, back = back, limit = limit) },
+                                monthEvents = { from, to -> occurrences(graph, from, to, revision, settings.holidays) },
+                                onEvent = ::open,
+                                onMonth = { title = Format.month(it, today) },
+                                onToday = { todayAction = it },
+                                onDrop = ::drop,
+                            )
                         }
                         View.WEEK -> {
                             val pager = rememberPagerState(initialPage = Pages.of(Pages.WEEKS, ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(anchor, firstDay)))) { 2 * Pages.WEEKS }
@@ -680,9 +631,6 @@ fun editorAids(
     eventMinutes = settings.eventMinutes,
     reminderDefaults = reminderDefaults,
 )
-
-/** What the List view read for [window]: its [rows], and the nearest days with events past an empty end ([AgendaWindow.next]). */
-private data class ListRead(val window: AgendaWindow, val rows: List<Agenda.Row>, val earlier: LocalDate?, val later: LocalDate?)
 
 /** How long "Deleted" offers Undo. */
 private const val UNDO_MS = 6_000L

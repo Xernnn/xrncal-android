@@ -132,11 +132,11 @@ fun Swatch(color: Color, size: Dp = 14.dp) {
  * rows). With [onMap], a card with a place has a map button that sends the place to a maps app.
  */
 @Composable
-fun EventCard(o: Occurrence, look: Look, day: LocalDate, onClick: () -> Unit, shape: RoundedCornerShape = RoundedCornerShape(4.dp), onMap: (() -> Unit)? = null) {
+fun EventCard(o: Occurrence, look: Look, day: LocalDate, onClick: () -> Unit, shape: RoundedCornerShape = RoundedCornerShape(4.dp), onMap: (() -> Unit)? = null, drag: Modifier = Modifier) {
     val bg = look.color(o)
     val fg = onColor(bg)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(bg).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clip(shape).background(bg).clickable(onClick = onClick).then(drag).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
