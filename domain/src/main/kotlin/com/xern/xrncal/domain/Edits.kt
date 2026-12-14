@@ -486,4 +486,21 @@ object Edits {
 
     /** A copy of the resource with every event's UID kept: what a calendar move writes into the new calendar. */
     fun copy(ics: String): String = ICalWriter.write(ICalParser.parse(ics))
+
+    /**
+     * [ics] as a new event of its own: every VEVENT in it (a series and its changed dates) under
+     * [uid], made [now] and at its first SEQUENCE, the rest as it was. The laptop's "Copy the
+     * whole series".
+     */
+    fun duplicate(ics: String, uid: String, now: Instant): String {
+        val cal = ICalParser.parse(ics)
+        for (ev in cal.components.filter { it.name == "VEVENT" }) {
+            ev.set("UID", uid)
+            ev.set("DTSTAMP", stamp(now))
+            ev.set("CREATED", stamp(now))
+            ev.set("SEQUENCE", "0")
+            ev.properties.removeAll { it.name.equals("LAST-MODIFIED", ignoreCase = true) }
+        }
+        return ICalWriter.write(cal)
+    }
 }

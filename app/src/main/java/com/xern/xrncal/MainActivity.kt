@@ -46,9 +46,13 @@ class MainActivity : ComponentActivity() {
     /**
      * A reminder's notification was tapped: its event. Or another app's time link
      * (`content://com.android.calendar/time/<millis>`): the Day view on its date, and the event
-     * its [UID] extra names over it.
+     * its [UID] extra names over it. A widget, wherever it was tapped: the Week view ([WEEK]).
      */
     private fun opened(intent: Intent?) {
+        if (intent?.hasExtra(WEEK) == true) {
+            graph.openWeek(intent.getLongExtra(WEEK, THIS_WEEK).takeIf { it != THIS_WEEK }?.let(java.time.LocalDate::ofEpochDay))
+            return
+        }
         if (intent?.action == Intent.ACTION_VIEW) {
             intent.data?.let { graph.openTimeLink(it.toString(), intent.getStringExtra(UID)) }
             return
@@ -67,6 +71,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val OPEN = "open"
         const val START = "start"
+
+        /** From a widget: the Week view on the week of this day (an epoch day), or [THIS_WEEK]. */
+        const val WEEK = "week"
+        const val THIS_WEEK = Long.MIN_VALUE
 
         /** On a time link: the iCalendar UID of the event to open on that day (xrnhub's search). */
         const val UID = "uid"

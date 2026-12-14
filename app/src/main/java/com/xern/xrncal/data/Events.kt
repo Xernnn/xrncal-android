@@ -5,6 +5,7 @@ import com.xern.xrncal.domain.Edits
 import com.xern.xrncal.domain.HolidayCalendar
 import com.xern.xrncal.domain.Holidays
 import com.xern.xrncal.domain.IcsFiles
+import com.xern.xrncal.domain.Moves
 import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.domain.Occurrences
 import com.xern.xrncal.domain.ParsedResource
@@ -247,9 +248,10 @@ class EventRepository(
 
     /**
      * A resource as it was before a delete or a move, for Undo; [made] the resource a move's
-     * "This and following" split off, which Undo takes away again.
+     * "This and following" split off, or a copy made, which Undo takes away again (a copy has no
+     * [before]: nothing of the old event changed).
      */
-    data class Undo(val before: ResourceEntity, val made: String? = null)
+    data class Undo(val before: ResourceEntity?, val made: String? = null)
 
     /**
      * Moves [occ] as a hold-and-drag dropped it: the editor's draft of it ([Edits.draftOf]) as
@@ -268,6 +270,29 @@ class EventRepository(
         Undo(r, made = id.takeIf { it != r.id })
     }
 
+    /**
+     * Copies [occ] where a hold-and-drag dropped it ([moved] changes the editor's draft of it, as
+     * for [move]), into its own calendar, as the laptop's drop menu does. A copy of one date
+     * ([series] false), or of an event that doesn't repeat, is a new event that only shares its
+     * title ([Moves.bareCopy]); [series] copies a repeating event whole: every date, moved as
+     * "All events" moves them, under a UID of its own. Returns what Undo needs to take it away,
+     * or null when the event is gone or its calendar can't take changes.
+     */
+    suspend fun copy(occ: Occurrence, series: Boolean, moved: (EventDraft) -> EventDraft): Undo? = withContext(work) {
+        val r = store.resource(occ.resourceId) ?: return@withContext null
+        val cal = store.calendar(r.calendarId) ?: return@withContext null
+        if (cal.readOnly) return@withContext null
+        val res = parse(r, zone()) ?: return@withContext null
+        val draft = moved(Edits.draftOf(res, occ, zone()))
+        val id = if (series && occ.recurring) {
+            val ics = Edits.duplicate(Edits.update(r.ics, occ, draft, Scope.ALL, clock()), UUID.randomUUID().toString(), clock())
+            store.saveLocal(ResourceEntity(ResourceEntity.newId(), r.calendarId, ics = ics)).id.also { changed() }
+        } else {
+            createHere(r.calendarId, Moves.bareCopy(draft, zone()))
+        }
+        Undo(null, made = id)
+    }
+
     /** Deletes [occ] (that date, or the whole event); returns what Undo needs to put it back. */
     suspend fun delete(occ: Occurrence, scope: Scope): Undo? = withContext(work) {
         val r = store.resource(occ.resourceId) ?: return@withContext null
@@ -284,13 +309,14 @@ class EventRepository(
      * if the delete is still waiting to go to the server, else made again (with the same UID) if it
      * has gone there or was never sent; what a move split off goes. Returns the resource's id.
      */
-    suspend fun undo(u: Undo): String = withContext(work) {
+    suspend fun undo(u: Undo): String? = withContext(work) {
         u.made?.let { store.deleteLocal(it) }
-        val now = store.resource(u.before.id)
+        val before = u.before ?: return@withContext null.also { changed() }
+        val now = store.resource(before.id)
         val id = if (now != null) {
-            store.saveLocal(now.copy(ics = u.before.ics, deleted = false)).id
+            store.saveLocal(now.copy(ics = before.ics, deleted = false)).id
         } else {
-            store.saveLocal(ResourceEntity(ResourceEntity.newId(), u.before.calendarId, ics = u.before.ics)).id
+            store.saveLocal(ResourceEntity(ResourceEntity.newId(), before.calendarId, ics = before.ics)).id
         }
         changed()
         id

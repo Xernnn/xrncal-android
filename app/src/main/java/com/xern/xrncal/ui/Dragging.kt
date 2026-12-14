@@ -2,11 +2,13 @@ package com.xern.xrncal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -28,14 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.xern.xrncal.domain.ClockMinutes
 import com.xern.xrncal.domain.EventDraft
 import com.xern.xrncal.domain.MonthLayout
 import com.xern.xrncal.domain.Moves
 import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.domain.Reminders
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -52,17 +52,31 @@ sealed interface Drop {
     /** A timed event's bottom edge, on its last day [day], to [toMinute] (1440: midnight). */
     data class End(override val occurrence: Occurrence, val day: LocalDate, val toMinute: Int) : Drop
 
+    /** A timed event's top edge, on its first day [day], to [toMinute]. */
+    data class Start(override val occurrence: Occurrence, val day: LocalDate, val toMinute: Int) : Drop
+
     /** An all-day event from the strip to the hours. */
     data class ToTimed(override val occurrence: Occurrence, val toDay: LocalDate, val toMinute: Int) : Drop
 
     /** A timed event's part on [fromDay] from the hours to the strip over [toDay]. */
     data class ToAllDay(override val occurrence: Occurrence, val fromDay: LocalDate, val toDay: LocalDate) : Drop
 
+    /**
+     * Whether letting go asks Move here or Copy here, as the laptop's drop does: a timed event
+     * dropped at another time, in the hours or on another day of the month. A drop between the
+     * strip and the hours, an all-day event's and an edge's are what the gesture says.
+     */
+    val copyable: Boolean get() = this is Timed || this is Days && !occurrence.allDay
+
+    /** Whether it changes the event's times by an edge ("Changed") rather than moving it ("Moved"). */
+    val edge: Boolean get() = this is End || this is Start
+
     /** [draft], the editor's draft of the event, as the drop leaves it; an all-day event given a time is [minutes] long. */
     fun change(draft: EventDraft, view: ZoneId, minutes: Int, defaults: Reminders.Defaults): EventDraft = when (this) {
         is Timed -> Moves.timed(draft, occurrence, view, fromDay, fromMinute, toDay, toMinute)
         is Days -> Moves.days(draft, occurrence, view, days)
         is End -> Moves.end(draft, occurrence, view, day, toMinute)
+        is Start -> Moves.start(draft, occurrence, view, day, toMinute)
         is ToTimed -> Moves.toTimed(draft, view, toDay, toMinute, minutes, defaults)
         is ToAllDay -> Moves.toAllDay(draft, occurrence, fromDay, toDay, defaults)
     }
@@ -70,10 +84,11 @@ sealed interface Drop {
 
 /**
  * An event lifted by a long press in the week or day view, over day [column], its part there drawn
- * from [top] for [length] minutes. Held by its body or, [edge], by its bottom edge; or [bar], an
- * all-day bar of the strip ([length] is then what it would be on the hours). [grabY] is how far the
- * finger is, in px, below its top (the edge: below its end). [finger] is across the days and down
- * from the hours' visible top, so above them, on the strip and the days' names, it is negative.
+ * from [top] for [length] minutes. Held by its body or, [edge], by its bottom edge, or, [startEdge],
+ * by its top edge; or [bar], an all-day bar of the strip ([length] is then what it would be on the
+ * hours). [grabY] is how far the finger is, in px, below its top (the bottom edge: below its end).
+ * [finger] is across the days and down from the hours' visible top, so above them, on the strip
+ * and the days' names, it is negative.
  */
 @Stable
 class Lift(
@@ -86,7 +101,11 @@ class Lift(
     finger: Offset,
     val edge: Boolean = false,
     val bar: MonthLayout.Bar? = null,
+    val startEdge: Boolean = false,
 ) {
+    /** Held by either edge: the times change, the day doesn't. */
+    val anEdge: Boolean get() = edge || startEdge
+
     var finger by mutableStateOf(finger)
 
     /**
@@ -100,6 +119,7 @@ class Lift(
         val y = finger.y + scroll
         return when {
             edge -> Landing.End(Moves.snapEnd((y - grabY) / hour * 60f, top))
+            startEdge -> Landing.Start(Moves.snapStart((y - grabY) / hour * 60f, top + length))
             finger.y < 0f -> Landing.Strip(Moves.column(finger.x, width, columns))
             else -> Moves.slot(finger.x, y, grabY, width, columns, hour).let { Landing.Hours(it.column, it.minute) }
         }
@@ -108,6 +128,7 @@ class Lift(
     /** What letting go there does: null for nothing, back where it was. */
     fun drop(at: Landing, days: List<LocalDate>): Drop? = when (at) {
         is Landing.End -> Drop.End(occurrence, day, at.minute).takeIf { at.minute != Moves.snapEnd((top + length).toFloat(), top) }
+        is Landing.Start -> Drop.Start(occurrence, day, at.minute).takeIf { at.minute != Moves.snapStart(top.toFloat(), top + length) }
         is Landing.Hours -> when {
             bar != null -> Drop.ToTimed(occurrence, days[at.column], at.minute)
             at.column == column && at.minute == Moves.snap(top.toFloat()) -> null
@@ -121,13 +142,15 @@ class Lift(
     }
 }
 
-/** Where a [Lift] would land: a time on a day, the all-day strip over a day, or, held by the edge, a new end. */
+/** Where a [Lift] would land: a time on a day, the all-day strip over a day, or, held by an edge, a new end or start. */
 sealed interface Landing {
     data class Hours(val column: Int, val minute: Int) : Landing
 
     data class Strip(val column: Int) : Landing
 
     data class End(val minute: Int) : Landing
+
+    data class Start(val minute: Int) : Landing
 }
 
 /**
@@ -179,11 +202,12 @@ internal suspend fun PointerInputScope.holdAndDrag(onLift: (Offset) -> Unit, onM
 
 /**
  * The lifted event where it would land: its colour a little see-through, outlined and raised, its
- * title and new start, as Google Calendar's phone app draws a dragged event. Held by its bottom
- * edge ([end], the new end), it shows its times and a grip there.
+ * title and new start, as Google Calendar's phone app draws a dragged event. Held by an edge
+ * ([end], its end), it shows its times and how long it is, as the laptop's resize label does, and
+ * a grip on that edge ([top]: the top one).
  */
 @Composable
-internal fun Ghost(o: Occurrence, look: Look, minute: Int?, length: Int, modifier: Modifier, end: Int? = null) {
+internal fun Ghost(o: Occurrence, look: Look, minute: Int?, length: Int, modifier: Modifier, end: Int? = null, top: Boolean = false) {
     val ink = LocalInk.current
     val bg = look.color(o)
     Box(
@@ -193,11 +217,68 @@ internal fun Ghost(o: Occurrence, look: Look, minute: Int?, length: Int, modifie
     ) {
         Column {
             Text(o.title.ifBlank { "(no title)" }, style = chip(11, onColor(bg), lineHeight = 13.sp), maxLines = if (minute == null || length < 90) 1 else 2, overflow = TextOverflow.Ellipsis)
-            if (minute != null) Text(listOfNotNull(minute, end).joinToString(" – ") { clock(it, look) }, style = type(10, FontWeight.Medium, onColor(bg), lineHeight = 12.sp), maxLines = if (length < 90) 1 else 2)
+            if (minute != null) {
+                val times = listOfNotNull(minute, end).joinToString(" – ") { clock(it, look) }
+                Text(if (end == null) times else "$times · ${Format.length(end - minute)}", style = type(10, FontWeight.Medium, onColor(bg), lineHeight = 12.sp), maxLines = if (length < 90) 1 else 2)
+            }
         }
-        if (end != null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(onColor(bg)))
+        if (end != null) Box(Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).padding(vertical = 1.dp).width(18.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(onColor(bg)))
     }
 }
 
 /** [minutes] past midnight on the clock; 1440 as the next midnight. */
-private fun clock(minutes: Int, look: Look): String = (minutes % ClockMinutes.DAY).let { Format.time(LocalTime.of(it / 60, it % 60), look.h24) }
+private fun clock(minutes: Int, look: Look): String = Format.clockMinutes(minutes, look.h24)
+
+/**
+ * Where a [Drop.copyable] drop puts its event, as the laptop's drop menu writes it under the
+ * title: "Wed 26 Nov, 14:00 – 15:00", the end's day too when it is another.
+ */
+fun Drop.where(look: Look): String {
+    val o = occurrence
+    val s = o.start.atZone(look.zone).toLocalDateTime()
+    val e = o.end.atZone(look.zone).toLocalDateTime()
+    val draft = EventDraft(o.title, o.allDay, s.toLocalDate(), s.toLocalTime(), e.toLocalDate(), e.toLocalTime(), look.zone)
+    val to = when (this) {
+        is Drop.Timed -> Moves.timed(draft, o, look.zone, fromDay, fromMinute, toDay, toMinute)
+        is Drop.Days -> Moves.days(draft, o, look.zone, days)
+        else -> draft
+    }
+    if (to.allDay) return Format.dates(to.startDate, to.endDate)
+    val end = if (to.endDate == to.startDate) Format.time(to.endTime, look.h24) else "${Format.dayShort(to.endDate)}, ${Format.time(to.endTime, look.h24)}"
+    return "${Format.dayShort(to.startDate)}, ${Format.time(to.startTime, look.h24)} – $end"
+}
+
+/**
+ * What letting go of a timed event at another time asks, as the laptop's drop menu: Move here, or
+ * Copy here; for a repeating event, a copy of that date alone or of the whole series. Dismissed,
+ * the event stays where it was.
+ */
+@Composable
+fun DropDialog(drop: Drop, look: Look, onMove: () -> Unit, onCopy: (series: Boolean) -> Unit, onDismiss: () -> Unit) {
+    val ink = LocalInk.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(drop.occurrence.title.ifBlank { "(no title)" }, style = type(18, FontWeight.SemiBold, ink.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(drop.where(look), style = type(13, color = ink.muted), modifier = Modifier.padding(top = 2.dp))
+            }
+        },
+        text = {
+            Column {
+                @Composable
+                fun choice(label: String, onClick: () -> Unit) =
+                    Text(label, style = type(16, color = ink.text), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
+                choice("Move here", onMove)
+                if (drop.occurrence.recurring) {
+                    choice("Copy this occurrence only") { onCopy(false) }
+                    choice("Copy the whole series") { onCopy(true) }
+                } else {
+                    choice("Copy here") { onCopy(false) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
+    )
+}

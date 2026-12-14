@@ -64,8 +64,8 @@ here when it isn't this year), then on the right `+` (new event) and the Today b
 glyph with today's day number in it. One Calendar's third icon, a colour filter, is left for
 phase 2. There is no floating add button and no bottom bar.
 
-**Drawer** (from the left, by the menu button or a swipe from the edge): the views List, Month,
-Week, Day (the selected one highlighted in a light accent tint), then Search and Sync, then
+**Drawer** (from the left, by the menu button or a swipe from the edge): the views List, Day,
+Week, Month, Year (the owner's order, 2026-12-15; the selected one highlighted in a light accent tint), then Search and Sync, then
 Settings. One Calendar's drawer holds no calendar list (its colour filter does that); the brief
 for this app asks for one, so below the views come the calendars, each with its colour and a
 switch, grouped by account (the server's name, then "Phone"), and the holiday calendars.
@@ -101,7 +101,15 @@ rows of the screen. An end whose last six months had no events reads on to the n
 events further out (looked for a year out, then two, four and so on), so an empty half-year
 doesn't end it; it stops where there is none (the past before the first event), and goes no
 further than a hundred years (until 1.2.2 the list ended six months on; until 1.3.0 an empty
-half-year ended it). Tapping a date in the pinned month jumps the list to it, and Today to today.
+half-year ended it). Tapping a date in the pinned month brings the list to it, every time (until
+1.8.0 a second tap on the same date did nothing), scrolled there when its days are read and read
+anew from it when not; Today to today. Swiping the pinned month brings the list to that month's
+first day (today in this month). As the list is scrolled, the pinned month and the title follow
+the month at its top (1.8.0). It opens on its date (until 1.8.0 it could open at the end of what
+it had read: the list held only its blank foot before the days came, and kept that in view). An
+event held and dragged onto a date of the pinned month moves there by whole days, as in the month
+view (the date under the finger outlined; a timed event asks Move here or Copy here); let go
+elsewhere, it stays.
 
 **Week view.** One Calendar's phone app has week styles not shown in any public screenshot; its
 Windows app and reviews show a seven-day time grid with the all-day row on top and the hours on
@@ -469,16 +477,29 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
   time zone, its start snaps to the quarter hour under the place it was held, and the hours scroll
   when the finger nears their top or bottom edge; in the week it moves across days too. An
   all-day bar in the week's strip moves by whole days. The drop is saved as the editor saves (pushed
-  to the server with the next sync); a repeating event asks This event / This and following / All
-  events as the editor does, "This event" making a changed date of the series. "Moved" with Undo
-  shows for a few seconds. Holidays and read-only calendars (subscriptions, shared read-only) don't
-  lift.
+  to the server with the next sync). As the laptop's drop (2026-12-15): a repeating event's drop
+  changes that date alone, without asking, a changed date of the series; and a timed event let go
+  at another time (in the hours, or on another day of the month) asks Move here or Copy here over
+  its title and new time (repeating: Move here, Copy this occurrence only, Copy the whole series;
+  dismissed, nothing changes). A copy is a new event in the same calendar that shares only the
+  title (no repeat, place, notes, colour or own reminders) and stays on the day it starts on, its
+  end at the last quarter hour before midnight at the latest; the whole series' copy keeps
+  everything and repeats from where it was dropped, under a UID of its own. "Moved", "Changed" or
+  "Copied" with Undo shows for a few seconds. Holidays and read-only calendars (subscriptions,
+  shared read-only) don't lift.
   - **The end** (round 9): held by its foot (the last third of the block, 16 dp at most), an event
     keeps its start and its end follows the finger by the quarter hour, from a quarter hour after
-    the start to midnight; the block shows both times and a grip. One over midnight has its edge on
-    the day it ends. Sideways the finger changes nothing (the laptop's rule: an edge that stretched
-    an event over days made 25-hour ones by mistake). The scope question is "Change" and the Undo
-    "Changed".
+    the start to midnight; the block shows both times, its length as the laptop's resize label
+    ("1h 30m") and a grip. One over midnight has its edge on the day it ends. Sideways the finger
+    changes nothing (the laptop's rule: an edge that stretched an event over days made 25-hour
+    ones by mistake). The Undo says "Changed".
+  - **The start** (2026-12-15, the laptop's top edge): held by its head, the same part at the top
+    on the day it starts, its end stays and its start follows the finger, from midnight to a
+    quarter hour before the end.
+  - **New events over the hours** (2026-12-15, the laptop's drag over empty hours): a long press on
+    an empty quarter hour, dragged up or down, picks the hours between, shown with their times,
+    and letting go opens a new event over them; let go where it was held, it is the tap's new event
+    at that hour.
   - **Between the all-day strip and the hours** (round 9), in the day view too. An all-day event
     dropped on the hours starts at the quarter hour it is dropped on and is as long as a new event
     (Options' default appointment length), however many days it had. A timed one dropped above the
@@ -490,8 +511,8 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
     days ahead. An event without a reminder stays without.
   - **In the month** (round 9): an event dragged to another day on screen keeps its time, or its
     days when it has several; the day under the finger is outlined.
-  - Left out: changing the day in the day view (it has one column), the top edge, dragging on to
-    another week or month, and an event behind a month's "+N".
+  - Left out: changing the day in the day view (it has one column), dragging on to another week
+    or month, and an event behind a month's "+N".
 
 ### 5. Top bar like One Calendar's
 
@@ -649,8 +670,8 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
   - A day left with nothing disappears, as empty days do. With nothing at all coming,
     "No events". At most 80 rows (each day and each event one) over 7 or 14 days, 171 over 30
     (a month of three events a day is about 85 KB of RemoteViews, far under the binder's 1 MB).
-  - Tapping a chip opens the event; tapping a date opens the Day view on it (the time link of
-    item 3 under "Other apps"); the empty part opens the app.
+  - A tap anywhere opens the Week view (the owner's choice, 2026-12-15): on a day (its date, a
+    chip, or the row around them) the week holding it, anywhere else this week.
   - Kept right without waking the phone: the agenda books its next redraw for when the next timed
     event on it ends and leaves the list, nothing when none will. The alarms are non-wakeup
     `AlarmManager.set(RTC)` alarms, so no exact-alarm permission; Android may deliver those as
@@ -661,8 +682,8 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
     the widget theme (muted text at 70 % of the text colour, the moons' teal and gold). Corners of
     22 dp.
 - **Month**: this month as a grid with each day's events as coloured bars, drawn as a picture of
-  the widget's size; tapping opens the app on the month.
-- **Date icon**: today's weekday and date in a calendar glyph; tapping opens the app.
+  the widget's size; tapping opens the Week view on this week.
+- **Date icon**: today's weekday and date in a calendar glyph; tapping opens the Week view on this week.
 - Widget options: theme (dark or light), text colour, background colour and opacity, the
   agenda's days ahead (7, 14 or 30), and which calendars show. Widgets are drawn again after every sync and change, and at midnight; the
   agenda also when an event on it ends.

@@ -252,7 +252,7 @@ private fun ViewOptions(s: Settings, onChange: ((Settings) -> Settings) -> Unit)
     val clocks = listOf(Clock.SYSTEM to "Phone", Clock.H24 to "24 hours", Clock.H12 to "12 hours")
     Choose("Time format", clocks.first { it.first == s.clock }.second, clocks.map { it.second }) { i -> onChange { it.copy(clock = clocks[i].first) } }
     Toggle("Show week numbers", s.weekNumbers) { on -> onChange { it.copy(weekNumbers = on) } }
-    val views = listOf(View.LIST to "List", View.MONTH to "Month", View.WEEK to "Week", View.DAY to "Day", View.YEAR to "Year")
+    val views = listOf(View.LIST to "List", View.DAY to "Day", View.WEEK to "Week", View.MONTH to "Month", View.YEAR to "Year")
     Choose("Startup view", views.first { it.first == s.defaultView }.second, views.map { it.second }) { i -> onChange { it.copy(defaultView = views[i].first) } }
     Toggle("Lunar dates", s.lunar) { on -> onChange { it.copy(lunar = on) } }
     Section("Month view")

@@ -21,10 +21,12 @@
         android:paddingEnd="14dp"
         android:paddingBottom="10dp">
 
+        <!-- As tall as its days and no taller, so that a tap below the last one reaches the
+             frame, which opens the Week view too: an empty ListView takes the tap and drops it. -->
         <ListView
             android:id="@+id/widget_list"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:divider="@null"
             android:dividerHeight="0dp"
             android:scrollbars="none" />

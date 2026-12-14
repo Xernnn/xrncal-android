@@ -16,7 +16,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
 import android.widget.RemoteViews
-import androidx.core.net.toUri
 import com.xern.xrncal.MainActivity
 import com.xern.xrncal.R
 import com.xern.xrncal.XrnCalApp
@@ -156,8 +155,10 @@ object Widgets {
         alarmIntent(context, action, create = false)?.let { context.getSystemService(AlarmManager::class.java).cancel(it) }
     }
 
+    /** A widget's tap anywhere but on a day: the app's Week view on this week. */
     private fun openApp(context: Context, code: Int): PendingIntent = PendingIntent.getActivity(
-        context, code, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        context, code, Intent(context, MainActivity::class.java).putExtra(MainActivity.WEEK, MainActivity.THIS_WEEK).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     private fun frame(views: RemoteViews, s: Settings) {
@@ -193,12 +194,11 @@ object Widgets {
         return WidgetData.agenda(input.agenda, input.today, input.now, input.zone, input.settings.widgetHidden, { Format.time(it, input.h24) }, days.toLong(), WidgetData.agendaRows(days))
     }
 
-    /** What tapping an event opens: the event, in the app (MainActivity's [MainActivity.OPEN]). */
-    fun eventIntent(o: Occurrence): Intent = Intent().putExtra(MainActivity.OPEN, o.resourceId).putExtra(MainActivity.START, o.start.toEpochMilli())
-
-    /** What tapping a day's date opens: the app's Day view on it, through the time link other apps use (at noon, clear of a zone's midnight). */
-    fun dayIntent(d: LocalDate, zone: java.time.ZoneId): Intent =
-        Intent(Intent.ACTION_VIEW, "content://com.android.calendar/time/${d.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()}".toUri())
+    /**
+     * What tapping a day of the agenda opens, wherever on it (its date, an event, the space
+     * between): the app's Week view on that day's week (the owner's choice, 2026-12-15).
+     */
+    fun weekIntent(d: LocalDate): Intent = Intent().putExtra(MainActivity.WEEK, d.toEpochDay())
 
     /** The agenda's days as views: what the widget's list holds, each day's events nested in it as chips. */
     fun agendaRows(context: Context, input: WidgetInput, view: WidgetData.AgendaView = agendaView(input)): List<Pair<Long, RemoteViews>> {
@@ -231,15 +231,16 @@ object Widgets {
                     }
                 }
                 setContentDescription(R.id.day_date, dayTitle(day.date))
-                setOnClickFillInIntent(R.id.day_date, dayIntent(day.date, input.zone))
+                setOnClickFillInIntent(R.id.row_day, weekIntent(day.date))
+                setOnClickFillInIntent(R.id.day_date, weekIntent(day.date))
                 // A recycled row may still hold another day's chips.
                 removeAllViews(R.id.day_events)
-                for (chip in day.chips) addView(R.id.day_events, chipView(context, input, ink, chip))
+                for (chip in day.chips) addView(R.id.day_events, chipView(context, input, ink, chip, day.date))
             }
         }
     }
 
-    private fun chipView(context: Context, input: WidgetInput, ink: AgendaInk, chip: WidgetData.Chip): RemoteViews =
+    private fun chipView(context: Context, input: WidgetInput, ink: AgendaInk, chip: WidgetData.Chip, day: LocalDate): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_agenda_chip).apply {
             val color = input.color(chip.occurrence) or 0xFF000000.toInt()
             setColorStateList(R.id.chip, "setBackgroundTintList", ColorStateList.valueOf(AgendaInk.alpha(color, ink.chipAlpha)))
@@ -248,7 +249,7 @@ object Widgets {
             setTextColor(R.id.chip_title, ink.text)
             setTextViewText(R.id.chip_time, chip.time)
             setTextColor(R.id.chip_time, ink.muted)
-            setOnClickFillInIntent(R.id.chip, eventIntent(chip.occurrence))
+            setOnClickFillInIntent(R.id.chip, weekIntent(day))
         }
 
     /** The agenda widget. Without [clicks] (the previews) nothing is tappable. */
@@ -266,9 +267,9 @@ object Widgets {
         views.setTextViewText(R.id.widget_empty, "No events")
         views.setTextColor(R.id.widget_empty, ink.muted)
         if (clicks) {
-            // The empty part opens the app.
+            // The rest of it opens this week.
             views.setOnClickPendingIntent(R.id.widget_root, openApp(context, 1))
-            // The fill-in on each event names it, on each date its day; the template must be mutable to take them.
+            // The fill-in on each day, its date and its events names the day; the template must be mutable to take them.
             val template = PendingIntent.getActivity(
                 context, 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

@@ -1,5 +1,6 @@
 package com.xern.xrncal.domain
 
+import com.xern.xrncal.domain.ical.Zones
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -31,6 +32,33 @@ object Moves {
         val least = minOf(ClockMinutes.DAY, (top + 2 * SNAP - 1) / SNAP * SNAP)
         return (Math.round(minutes / SNAP) * SNAP).coerceIn(least, ClockMinutes.DAY)
     }
+
+    /**
+     * [minutes], a dragged start, to the nearest [SNAP]: from midnight to at least [SNAP] before
+     * [bottom], where the event's part on that day ends (1440: the next midnight).
+     */
+    fun snapStart(minutes: Float, bottom: Int): Int {
+        val most = maxOf(0, (bottom - SNAP) / SNAP * SNAP)
+        return (Math.round(minutes / SNAP) * SNAP).coerceIn(0, most)
+    }
+
+    /**
+     * The hours picked by holding an empty quarter hour, the one [anchor] minutes past midnight
+     * starts, and dragging to [at] minutes (the laptop's drag over empty hours): from the earlier
+     * to the later, each end on a quarter hour, from midnight to the next one; never less than the
+     * quarter hour held.
+     */
+    fun pick(anchor: Int, at: Float): Pair<Int, Int> {
+        val to = (Math.round(at / SNAP) * SNAP).coerceIn(0, ClockMinutes.DAY)
+        return when {
+            to >= anchor + SNAP -> anchor to to
+            to < anchor -> to to anchor + SNAP
+            else -> anchor to anchor + SNAP
+        }
+    }
+
+    /** The quarter hour [minutes] past midnight falls in, by its start. */
+    fun quarter(minutes: Float): Int = (floor(minutes / SNAP).toInt() * SNAP).coerceIn(0, ClockMinutes.DAY - SNAP)
 
     /** The day column under [x], of [columns] [width] wide; past either side, the one at that side. */
     fun column(x: Float, width: Float, columns: Int): Int = floor(x / width).toInt().coerceIn(0, columns - 1)
@@ -100,6 +128,38 @@ object Moves {
             ?: occ.start.plus(Duration.ofMinutes(SNAP.toLong()))
         val e = LocalDateTime.ofInstant(end, draft.zone)
         return draft.copy(endDate = e.toLocalDate(), endTime = e.toLocalTime())
+    }
+
+    /**
+     * [draft] of the timed [occ] with its start dragged to [toMinute] on [day], its first day, by
+     * the clock of [view] (the laptop's top edge). Its end stays, and the start is written in the
+     * event's own zone; a start the clocks put at or after the end leaves it [SNAP] long.
+     */
+    fun start(draft: EventDraft, occ: Occurrence, view: ZoneId, day: LocalDate, toMinute: Int): EventDraft {
+        val at = ClockMinutes.at(day, toMinute, view)
+        val start = listOf(at.withLaterOffsetAtOverlap(), at).map { it.toInstant() }.firstOrNull { it.isBefore(occ.end) }
+            ?: occ.end.minus(Duration.ofMinutes(SNAP.toLong()))
+        val s = LocalDateTime.ofInstant(start, draft.zone)
+        return draft.copy(startDate = s.toLocalDate(), startTime = s.toLocalTime())
+    }
+
+    /**
+     * [draft], a timed event dragged somewhere, as a copy dropped there makes it (the laptop's
+     * "bare" copy): a new event that shares its title, and nothing else of the old one's: no
+     * repeat, place, notes, colour or reminders of its own (the defaults ring). Its length stays
+     * where it fits on the day it starts on, by the clock of [view]; past midnight it ends on the
+     * last quarter hour before it, and one that starts in the last quarter hour is a quarter hour.
+     */
+    fun bareCopy(draft: EventDraft, view: ZoneId): EventDraft {
+        val bare = draft.copy(rrule = null, location = "", notes = "", color = null, reminders = null)
+        if (bare.allDay) return bare.copy(endDate = bare.startDate)
+        val start = Zones.instantOf(bare.start, bare.zone.rules)
+        val end = Zones.instantOf(bare.end, bare.zone.rules)
+        val midnight = start.atZone(view).toLocalDate().plusDays(1).atStartOfDay(view).toInstant()
+        if (!end.isAfter(midnight)) return bare
+        val room = Duration.between(start, midnight).toMinutes()
+        val e = LocalDateTime.ofInstant(start.plus(Duration.ofMinutes(maxOf(SNAP.toLong(), room / SNAP * SNAP))), bare.zone)
+        return bare.copy(endDate = e.toLocalDate(), endTime = e.toLocalTime())
     }
 
     /**
