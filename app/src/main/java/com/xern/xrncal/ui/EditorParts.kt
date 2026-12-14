@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.xern.xrncal.domain.EmojiGroupId
 import com.xern.xrncal.domain.EntryContext
 import com.xern.xrncal.domain.Frequency
@@ -99,8 +97,8 @@ private val GROUP_NAMES = mapOf(
 @Composable
 fun EmojiPanel(current: String?, favorites: List<String>, onPick: (String) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     val ink = LocalInk.current
-    Dialog(onDismissRequest = onDismiss) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(12.dp)).background(ink.sheet).padding(12.dp)) {
+    PopupSheet(onDismiss, padded = false) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(12.dp)) {
             if (current != null) {
                 item {
                     Text("Remove $current", style = type(15, FontWeight.Medium, ink.accent), modifier = Modifier.clickable(onClick = onRemove).padding(8.dp))
@@ -252,7 +250,7 @@ fun Dropdown(text: String, options: List<String>, modifier: Modifier = Modifier,
             Text(text, style = type(16, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = ink.muted)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, o ->
                 DropdownMenuItem(text = { Text(o, style = type(15)) }, onClick = {
                     open = false
@@ -270,17 +268,18 @@ fun TimeListPick(current: LocalTime, step: Int, h24: Boolean, onDismiss: () -> U
     val times = remember(current, step) { (generateSequence(LocalTime.MIDNIGHT) { it.plusMinutes(step.toLong()).takeIf { t -> t != LocalTime.MIDNIGHT } }.toList() + current).distinct().sorted() }
     val list = rememberLazyListState()
     LaunchedEffect(Unit) { list.scrollToItem(maxOf(0, times.indexOf(current) - 3)) }
-    Dialog(onDismissRequest = onDismiss) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).clip(RoundedCornerShape(12.dp)).background(ink.sheet), state = list) {
+    PopupSheet(onDismiss, maxWidth = 280.dp, padded = false) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp)) {
             items(times) { t ->
+                val on = t == current
                 Text(
                     Format.time(t, h24),
-                    style = type(17, if (t == current) FontWeight.SemiBold else FontWeight.Normal, if (t == current) ink.accent else ink.text),
+                    style = type(17, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) ink.accent else ink.text),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().clickable {
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) ink.accentTint else androidx.compose.ui.graphics.Color.Transparent).clickable {
                         onPick(t)
                         onDismiss()
-                    }.padding(vertical = 12.dp),
+                    }.padding(vertical = 11.dp),
                 )
             }
         }

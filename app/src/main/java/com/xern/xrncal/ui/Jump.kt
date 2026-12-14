@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
@@ -62,7 +61,7 @@ object Jump {
  */
 @Composable
 fun JumpDialog(shown: YearMonth, today: LocalDate, onPick: (YearMonth) -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { JumpPicker(shown, today, onPick) }
+    PopupSheet(onDismiss, padded = false) { JumpPicker(shown, today, onPick) }
 }
 
 @Composable
@@ -70,7 +69,7 @@ fun JumpPicker(shown: YearMonth, today: LocalDate, onPick: (YearMonth) -> Unit) 
     val ink = LocalInk.current
     val range = Jump.years(today)
     var year by remember(shown) { mutableIntStateOf(shown.year.coerceIn(range)) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ink.sheet).padding(vertical = 12.dp, horizontal = 12.dp)) {
+    Column(Modifier.fillMaxWidth().background(ink.sheet).padding(vertical = 14.dp, horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, { if (year > range.first) year-- }, if (year > range.first) ink.text else ink.faint, "Previous year")
             Text("$year", style = type(20, FontWeight.SemiBold, ink.text), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))

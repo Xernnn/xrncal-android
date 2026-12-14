@@ -2,17 +2,19 @@ package com.xern.xrncal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -255,30 +257,16 @@ fun Drop.where(look: Look): String {
  */
 @Composable
 fun DropDialog(drop: Drop, look: Look, onMove: () -> Unit, onCopy: (series: Boolean) -> Unit, onDismiss: () -> Unit) {
-    val ink = LocalInk.current
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(drop.occurrence.title.ifBlank { "(no title)" }, style = type(18, FontWeight.SemiBold, ink.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(drop.where(look), style = type(13, color = ink.muted), modifier = Modifier.padding(top = 2.dp))
-            }
-        },
-        text = {
-            Column {
-                @Composable
-                fun choice(label: String, onClick: () -> Unit) =
-                    Text(label, style = type(16, color = ink.text), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
-                choice("Move here", onMove)
-                if (drop.occurrence.recurring) {
-                    choice("Copy this occurrence only") { onCopy(false) }
-                    choice("Copy the whole series") { onCopy(true) }
-                } else {
-                    choice("Copy here") { onCopy(false) }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
-    )
+    val o = drop.occurrence
+    PopupSheet(onDismiss) {
+        PopupHeader(o.title.ifBlank { "(no title)" }, drop.where(look), color = look.color(o))
+        PopupChoice(Icons.Outlined.OpenWith, "Move here", onMove)
+        if (o.recurring) {
+            PopupChoice(Icons.Outlined.ContentCopy, "Copy this occurrence only", { onCopy(false) })
+            PopupChoice(Icons.Outlined.Repeat, "Copy the whole series", { onCopy(true) })
+        } else {
+            PopupChoice(Icons.Outlined.ContentCopy, "Copy here", { onCopy(false) })
+        }
+        PopupButtons(onDismiss)
+    }
 }

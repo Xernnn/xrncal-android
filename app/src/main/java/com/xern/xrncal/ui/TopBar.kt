@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -108,7 +107,7 @@ fun TopBar(
         }
         Box {
             BarIcon(Icons.Filled.Add, { adding = true }, description = "Add")
-            DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
+            PopupMenu(expanded = adding, onDismissRequest = { adding = false }) {
                 DropdownMenuItem(text = { Text("Add appointment", style = type(16)) }, leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, tint = ink.accent) }, onClick = {
                     adding = false
                     onAdd()
@@ -117,7 +116,7 @@ fun TopBar(
         }
         Box {
             BarIcon(Icons.Filled.FilterList, { filtering = true }, description = "Filter")
-            DropdownMenu(expanded = filtering, onDismissRequest = { filtering = false }) {
+            PopupMenu(expanded = filtering, onDismissRequest = { filtering = false }) {
                 FilterList(calendars, serverName, onToggle)
             }
         }

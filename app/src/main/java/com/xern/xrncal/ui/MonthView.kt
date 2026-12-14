@@ -54,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.xern.xrncal.domain.Lunar
 import com.xern.xrncal.domain.MonthLayout
 import com.xern.xrncal.domain.Moves
@@ -261,29 +260,17 @@ private fun DayCell(d: LocalDate, inMonth: Boolean, today: Boolean, more: Int, l
 fun DayPopup(day: LocalDate, events: List<Occurrence>, look: Look, onEvent: (Occurrence) -> Unit, onAdd: () -> Unit, onDayView: () -> Unit, onDismiss: () -> Unit) {
     val ink = LocalInk.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(ink.sheet).padding(vertical = 12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-                Text(Format.popupDay(day), style = type(20, color = ink.today), modifier = Modifier.weight(1f))
-                if (look.lunar) Text(Format.lunarLong(day), style = type(13, color = ink.muted))
-            }
-            PopupAction(Icons.Filled.Add, "Add appointment", onAdd)
-            PopupAction(Icons.Outlined.CalendarViewDay, "Day view", onDayView)
-            if (events.isNotEmpty()) {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(2.dp)), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(1.dp)) {
-                    items(events, key = { it.key + it.calendarId }) { o -> EventCard(o, look, day, { onEvent(o) }, RoundedCornerShape(0.dp), onMap = { openMap(context, o.location) }) }
-                }
+    PopupSheet(onDismiss) {
+        PopupHeader(Format.popupDay(day), titleColor = ink.today, trailing = if (look.lunar) { { Text(Format.lunarLong(day), style = type(13, color = ink.muted)) } } else null)
+        PopupChoice(Icons.Filled.Add, "Add appointment", onAdd)
+        PopupChoice(Icons.Outlined.CalendarViewDay, "Day view", onDayView)
+        if (events.isNotEmpty()) {
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(12.dp)),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+            ) {
+                items(events, key = { it.key + it.calendarId }) { o -> EventCard(o, look, day, { onEvent(o) }, RoundedCornerShape(4.dp), onMap = { openMap(context, o.location) }) }
             }
         }
-    }
-}
-
-@Composable
-private fun PopupAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    val ink = LocalInk.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = ink.text, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(30.dp))
-        Text(label, style = type(16, color = ink.text))
     }
 }

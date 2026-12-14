@@ -37,16 +37,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -59,12 +59,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,16 +81,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.xern.xrncal.data.CalendarInfo
 import com.xern.xrncal.domain.EventDraft
 import com.xern.xrncal.domain.EventReminder
 import com.xern.xrncal.domain.Frequency
 import com.xern.xrncal.domain.Occurrence
+import com.xern.xrncal.domain.Reminders
 import com.xern.xrncal.domain.Repeat
 import com.xern.xrncal.domain.RepeatEnd
 import com.xern.xrncal.domain.RepeatRules
-import com.xern.xrncal.domain.Reminders
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -110,19 +110,15 @@ fun problemLabel(p: String): String = when (p) {
 @Composable
 fun ScopeDialog(title: String, onThis: () -> Unit, onFollowing: () -> Unit, onAll: () -> Unit, onDismiss: () -> Unit) {
     val ink = LocalInk.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, style = type(18, FontWeight.SemiBold, ink.text)) },
-        text = {
-            Column {
-                Text("This event", style = type(16, color = ink.text), modifier = Modifier.fillMaxWidth().clickable(onClick = onThis).padding(vertical = 12.dp))
-                Text("This and following events", style = type(16, color = ink.text), modifier = Modifier.fillMaxWidth().clickable(onClick = onFollowing).padding(vertical = 12.dp))
-                Text("All events", style = type(16, color = ink.text), modifier = Modifier.fillMaxWidth().clickable(onClick = onAll).padding(vertical = 12.dp))
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
-    )
+    // Taking dates away, the choices are in the warning colour.
+    val tint = if (title == "Delete") ink.warn else null
+    PopupSheet(onDismiss) {
+        PopupHeader(title)
+        PopupChoice(Icons.Outlined.Event, "This event", onThis, tint)
+        PopupChoice(Icons.Outlined.EventRepeat, "This and following events", onFollowing, tint)
+        PopupChoice(Icons.Outlined.Repeat, "All events", onAll, tint)
+        PopupButtons(onDismiss)
+    }
 }
 
 // ---------------- editor ----------------
@@ -295,7 +291,7 @@ fun EditorScreen(
             if (onCopy != null || onShare != null || onSaveTemplate != null) {
                 Box {
                     BarIcon(Icons.Filled.MoreVert, { menu = true }, fg, "More")
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    PopupMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (onCopy != null) DropdownMenuItem(text = { Text("Copy", style = type(15)) }, onClick = {
                             menu = false
                             onCopy()
@@ -471,17 +467,13 @@ fun TemplateChips(templates: List<com.xern.xrncal.domain.EventTemplate>, calenda
         }
     }
     removing?.let { t ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(t.title, style = type(18, FontWeight.SemiBold, ink.text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onRemove(t)
-                    removing = null
-                }) { Text("Delete template", style = type(14, FontWeight.Medium, ink.warn)) }
-            },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
-        )
+        PopupSheet({ removing = null }) {
+            PopupHeader(t.title, color = t.color?.let { Color(it) })
+            PopupButtons({ removing = null }, "Delete template", {
+                onRemove(t)
+                removing = null
+            }, danger = true)
+        }
     }
 }
 
@@ -540,7 +532,7 @@ fun CalendarPicker(calendars: List<CalendarInfo>, selected: String, onPick: (Str
             Swatch(Color(cal?.color ?: 0))
             Spacer(Modifier.width(12.dp))
         })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
             for (c in calendars) {
                 DropdownMenuItem(
                     leadingIcon = { Swatch(Color(c.color)) },
@@ -599,7 +591,7 @@ private fun ReminderSection(state: EditorState) {
         }
         Box {
             if (!LocalLocked.current) Text("+ Reminder", style = type(15, FontWeight.Medium, ink.accent), modifier = Modifier.clickable { adding = true }.padding(vertical = 8.dp, horizontal = 4.dp))
-            DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
+            PopupMenu(expanded = adding, onDismissRequest = { adding = false }) {
                 for (m in Reminders.ONE_CALENDAR_CHOICES) {
                     DropdownMenuItem(text = { Text(Reminders.choiceLabel(m), style = type(15)) }, onClick = {
                         adding = false
@@ -613,37 +605,36 @@ private fun ReminderSection(state: EditorState) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DatePick(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+internal fun DatePick(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     val ink = LocalInk.current
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                onDismiss()
-            }) { Text("OK", style = type(14, FontWeight.Medium, ink.accent)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
-    ) { DatePicker(state = state) }
+    PopupSheet(onDismiss, padded = false) {
+        DatePicker(
+            state = state, showModeToggle = false,
+            colors = DatePickerDefaults.colors(containerColor = ink.sheet, selectedDayContainerColor = ink.accent, todayDateBorderColor = ink.today, todayContentColor = ink.today),
+        )
+        PopupButtons(onDismiss, "OK", {
+            state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+            onDismiss()
+        })
+        Spacer(Modifier.height(12.dp))
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimePick(initial: LocalTime, h24: Boolean, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+internal fun TimePick(initial: LocalTime, h24: Boolean, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
     val ink = LocalInk.current
     val state = rememberTimePickerState(initial.hour, initial.minute, h24)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                onPick(LocalTime.of(state.hour, state.minute))
-                onDismiss()
-            }) { Text("OK", style = type(14, FontWeight.Medium, ink.accent)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", style = type(14, FontWeight.Medium, ink.accent)) } },
-        text = { TimePicker(state = state) },
-    )
+    PopupSheet(onDismiss) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            TimePicker(state = state, colors = TimePickerDefaults.colors(clockDialColor = ink.field, selectorColor = ink.accent, timeSelectorSelectedContainerColor = ink.accentTint))
+        }
+        PopupButtons(onDismiss, "OK", {
+            onPick(LocalTime.of(state.hour, state.minute))
+            onDismiss()
+        })
+    }
 }
 
 /** Every zone the phone knows, found by any part of its name; the preferred ones and the phone's first. */
@@ -654,18 +645,22 @@ fun ZonePick(current: ZoneId, preferred: List<String>, onDismiss: () -> Unit, on
     val all = remember { ZoneId.getAvailableZoneIds().filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }.sorted() + "UTC" }
     val ordered = remember(preferred, current) { zoneChoices(preferred, current, all) }
     val shown = ordered.filter { it.replace('_', ' ').contains(query.trim(), ignoreCase = true) }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ink.sheet).padding(vertical = 12.dp)) {
-            Field(query, { query = it }, Modifier.padding(horizontal = 12.dp))
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(top = 8.dp)) {
-                items(shown) { id ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        onPick(ZoneId.of(id))
-                        onDismiss()
-                    }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(id.replace('_', ' '), style = type(15, if (id == current.id) FontWeight.SemiBold else FontWeight.Normal, ink.text), modifier = Modifier.weight(1f))
-                        Text(offsetLabel(id), style = type(13, color = ink.muted))
-                    }
+    PopupSheet(onDismiss) {
+        PopupHeader("Time zone")
+        Field(query, { query = it }, Modifier.padding(horizontal = 16.dp))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(top = 8.dp)) {
+            items(shown) { id ->
+                val on = id == current.id
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) ink.accentTint else Color.Transparent)
+                        .clickable {
+                            onPick(ZoneId.of(id))
+                            onDismiss()
+                        }.padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(id.replace('_', ' '), style = type(15, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) ink.accent else ink.text), modifier = Modifier.weight(1f))
+                    Text(offsetLabel(id), style = type(13, color = ink.muted))
                 }
             }
         }

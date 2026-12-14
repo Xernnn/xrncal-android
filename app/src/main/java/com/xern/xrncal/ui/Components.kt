@@ -205,12 +205,13 @@ fun EventRow(o: Occurrence, look: Look, onClick: () -> Unit, day: LocalDate? = n
 @Composable
 fun ColorPickerDialog(title: String, current: Int?, calendarColor: Int?, onPick: (Int?) -> Unit, onDismiss: () -> Unit) {
     val ink = LocalInk.current
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ink.sheet).padding(vertical = 16.dp, horizontal = 12.dp)) {
-            Text(title, style = type(18, FontWeight.SemiBold, ink.text), modifier = Modifier.padding(start = 8.dp, bottom = 12.dp))
+    PopupSheet(onDismiss) {
+        PopupHeader(title, color = (current ?: calendarColor)?.let { Color(it or 0xFF000000.toInt()) })
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
             if (calendarColor != null) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(null) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (current == null) ink.accentTint else Color.Transparent)
+                        .clickable { onPick(null) }.padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ColorDot(Color(calendarColor), current == null, "Calendar colour")
