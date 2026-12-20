@@ -22,28 +22,29 @@ import org.json.JSONObject
 /**
  * The one exact alarm, on the soonest reminder. The app declares USE_EXACT_ALARM, which Android 13
  * and later grant at install; SCHEDULE_EXACT_ALARM covers Android 12. Should exact alarms still be
- * refused, the alarm is set inexact.
+ * refused, the alarm is set inexact. [action] tells one such alarm from another; one that needn't be
+ * on the minute isn't [exactly] set.
  */
-class AndroidAlarmScheduler(private val context: Context) : AlarmScheduler {
+class AndroidAlarmScheduler(private val context: Context, private val action: String = RING, private val exactly: Boolean = true) : AlarmScheduler {
     private val alarms = context.getSystemService(AlarmManager::class.java)
 
     val exact: Boolean get() = alarms.canScheduleExactAlarms()
 
     override fun set(at: Long) {
-        val pending = ring(context)
-        if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        val pending = ring(context, action)
+        if (exactly && exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     }
 
-    override fun cancel() = alarms.cancel(ring(context))
+    override fun cancel() = alarms.cancel(ring(context, action))
 
     companion object {
         const val RING = "com.xern.xrncal.RING"
 
-        fun ring(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        fun ring(context: Context, action: String = RING): PendingIntent = PendingIntent.getBroadcast(
             context,
             0,
-            Intent(context, ReminderReceiver::class.java).setAction(RING),
+            Intent(context, ReminderReceiver::class.java).setAction(action),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }
@@ -244,8 +245,18 @@ class ReminderReceiver : BroadcastReceiver() {
                         context.getSystemService(NotificationManager::class.java).cancel("$id|$start", 1)
                         graph.reminders.snooze(id, start, intent.getIntExtra("before", 0), intent.getIntExtra("minutes", graph.settings.value.snoozeMinutes))
                     }
+                    WakeNotes.EVENING -> graph.wakes.push()
+                    WakeNotes.TAKE -> {
+                        val wake = WakeNotes.wakeOf(intent) ?: return@launch
+                        val set = graph.wakes.take(wake)
+                        if (set) WakeNotes.withdraw(context, wake.key)
+                        val time = Format.time(java.time.Instant.ofEpochMilli(wake.at).atZone(graph.settings.value.zoneId()).toLocalTime(), Format.is24(context, graph.settings.value.clock))
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            android.widget.Toast.makeText(context, if (set) "Alarm $time" else "Not set", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     else -> {
-                        graph.reminders.rearm() // boot, update, time, zone
+                        graph.replan() // boot, update, time, zone
                         Widgets.refresh(context)
                         if (intent.action == Intent.ACTION_BOOT_COMPLETED && graph.wantsSync()) SyncWork.now(context)
                     }

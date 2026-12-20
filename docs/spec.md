@@ -336,6 +336,34 @@ says (Xiaomi's app op 10008, read as xrnrule reads it), an ongoing "Autostart of
 shows whenever the app starts or comes to the front, its tap opening the switch, until it is back
 on.
 
+## Alarms
+
+A reminder is a notification. An event can also have an **alarm**, which rings until it's stopped.
+It rings in the owner's clock app, xrnclk (`com.xern.xrntool`, not public), which is built for that;
+xrncal only says when. The link is a signature permission, so in a build signed with another key,
+or without xrnclk on the phone, none of what follows shows.
+
+- **In the editor**, under Reminder, for a timed event: None, Phone, Watch, or Phone and watch, and
+  how long before (at the start, 15 minutes to 4 hours). A new event has none.
+- **Kept in the event**, as `X-XRNCAL-ALARM;X-RINGS=PHONE:-PT1H` (`WATCH`, `BOTH`). It isn't a VALARM,
+  because every calendar program rings those as reminders, so the laptop would show one more. The
+  laptop app keeps it as it keeps any property it doesn't know. A whole series' alarm reaches its
+  changed dates that had none of their own, as its title does. An all-day event has none.
+- **An event that can't be changed** (a subscription's, a read-only calendar's) has its alarm kept
+  on the phone instead; it is set as it's picked, there being no ✓.
+- **Sent** after everything that sets the reminders again (a sync, a change, a start, a reboot, a
+  change of clock or zone) and each evening: all alarms of the next 14 days, at most 50, in place of
+  those sent before. Without any, and none sent before, xrnclk is left asleep.
+- **Options, Reminders, Alarm**: what rings (Phone) and when (1 hour before) as a new alarm starts
+  out, and "Suggest for the first event of a day" (on).
+- **The suggestion**: from 20:00 for tomorrow, and after midnight for today, when the day's first
+  timed event begins before noon, has no alarm, and nothing rings that day before it: "09:00 Lecture",
+  "Alarm 08:00", with the button "Set 08:00". Once per event; nothing is set without the button. The
+  one taken is kept on the phone, not written into the event: it is for that date alone, follows the
+  event when it moves, and shows in the editor. Saving that date there puts it into the event;
+  saving the whole series leaves it with its date. "Notification data sensitive" hides the title on
+  the lock screen here too.
+
 ## Settings (phase 1; phase 2 splits them into One Calendar's Options pages, item 11)
 
 - Account: server address, user name, password; Connect; the calendars it found and the last
@@ -574,7 +602,7 @@ As in One Calendar and on the laptop; the detail page of phase 1 is gone.
   date whose title, place, notes or colour were the series' takes the series' new ones; one with
   its own keeps it (up to 1.2.2 a renamed series left its moved dates under the old name).
 - Events that can't be changed (a read-only calendar, a holiday) open the same editor with its
-  fields locked and no ✓ or Delete. An event that couldn't be sent shows why at the top, with
+  fields locked and no ✓ or Delete; only an alarm can be set on one ("Alarms"). An event that couldn't be sent shows why at the top, with
   Keep mine and Keep theirs.
 - The lunar date shows under the start date.
 

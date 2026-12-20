@@ -98,6 +98,9 @@ class EventView(val component: Component, val zones: Zones) {
      */
     val reminders: List<EventReminder>? by lazy { Alarms.read(component) }
 
+    /** Its alarm in the clock app, kept in a property of this app's own. */
+    val alarm: EventAlarm? by lazy { if (allDay) null else EventAlarms.read(component) }
+
     companion object {
         fun hexColor(value: String): Int? {
             val hex = Regex("^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$").matchEntire(value.trim())?.groupValues?.get(1) ?: return null
@@ -144,6 +147,7 @@ data class Occurrence(
     /** Its own reminders; null when it names none and the defaults apply. */
     val reminders: List<EventReminder>?,
     val color: Int? = null,
+    val alarm: EventAlarm? = null,
 ) {
     val key: String get() = "$resourceId|${recurrenceId?.let { it.value() + (it.tzid ?: "") } ?: ""}"
     val multiDay: Boolean get() = lastDay.isAfter(firstDay)

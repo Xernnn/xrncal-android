@@ -18,8 +18,13 @@
     <!-- The weather beside each day of the List view, from the owner's weather app when it's on the
          phone and signed with this app's key (data/Weather.kt). Anywhere else it's never granted. -->
     <uses-permission android:name="com.xern.xrnwea.permission.DAYS" />
+    <!-- An event's alarm, set in the owner's clock app (work/ClockApp.kt). That app declares the same, so either can be
+         installed first; only one signed with its key is granted it. -->
+    <permission android:name="com.xern.xrntool.permission.ALARMS" android:protectionLevel="signature" />
+    <uses-permission android:name="com.xern.xrntool.permission.ALARMS" />
     <queries>
         <provider android:authorities="com.xern.xrnwea.days" />
+        <provider android:authorities="com.xern.xrntool.events" />
     </queries>
 
     <!-- allowBackup off and every backup domain excluded: the calendars live on the owner's server,

@@ -32,6 +32,8 @@ data class EventDraft(
     val notes: String = "",
     /** Its own colour (RFC 7986 COLOR), or null for its calendar's. */
     val color: Int? = null,
+    /** An alarm in the owner's clock app; a timed event's only. */
+    val alarm: EventAlarm? = null,
 ) {
     val start: LocalDateTime get() = LocalDateTime.of(startDate, if (allDay) LocalTime.MIDNIGHT else startTime)
     val end: LocalDateTime get() = LocalDateTime.of(endDate, if (allDay) LocalTime.MIDNIGHT else endTime)
@@ -84,7 +86,7 @@ object Edits {
             startDate = start.toLocalDate(), startTime = start.toLocalTime(),
             endDate = end.toLocalDate(), endTime = end.toLocalTime(),
             zone = eventZone, rrule = master?.rrule, reminders = v.reminders,
-            location = v.location, notes = v.notes, color = v.color,
+            location = v.location, notes = v.notes, color = v.color, alarm = v.alarm,
         )
     }
 
@@ -104,7 +106,7 @@ object Edits {
             title = m.title, allDay = s.isDate,
             startDate = start.toLocalDate(), startTime = start.toLocalTime(),
             endDate = end.toLocalDate(), endTime = end.toLocalTime(),
-            zone = eventZone, rrule = m.rrule, reminders = m.reminders, location = m.location, notes = m.notes, color = m.color,
+            zone = eventZone, rrule = m.rrule, reminders = m.reminders, location = m.location, notes = m.notes, color = m.color, alarm = m.alarm,
         )
     }
 
@@ -403,10 +405,10 @@ object Edits {
     }
 
     /** What a changed date shares with its series until it is given its own. */
-    private val SERIES_TEXT = listOf("SUMMARY", "LOCATION", "DESCRIPTION", "COLOR")
+    private val SERIES_TEXT = listOf("SUMMARY", "LOCATION", "DESCRIPTION", "COLOR", EventAlarms.PROPERTY)
 
     /**
-     * A series' changed dates take its new title, place, notes and colour where theirs was the
+     * A series' changed dates take its new title, place, notes, colour and alarm where theirs was the
      * series' (as the laptop keeps them, and Google shows them): a weekly "Standup" renamed
      * "Daily standup" stayed "Standup" on the week that had been moved. One with its own stays.
      */
@@ -448,6 +450,7 @@ object Edits {
             }
         }
         Alarms.write(ev, draft.reminders, draft.title)
+        EventAlarms.write(ev, draft.alarm, draft.allDay)
         ev.set("DTSTAMP", stamp(now))
         ev.set("LAST-MODIFIED", stamp(now))
     }

@@ -89,6 +89,11 @@ data class Settings(
     /** Leave the title and place off notifications on the lock screen. */
     val privateNotifications: Boolean = false,
     val snoozeMinutes: Int = 10,
+    /** An alarm in the clock app, as a new one starts out: how long before the event, and what rings. */
+    val alarmMinutes: Int = 60,
+    val alarmPlace: com.xern.xrncal.domain.AlarmPlace = com.xern.xrncal.domain.AlarmPlace.PHONE,
+    /** Offer one the evening before for a day's first event. */
+    val suggestAlarm: Boolean = true,
 
     // Synchronisation.
     /** How many years back events are shown and searched; 0 for all (the default, as on the laptop). */
@@ -282,6 +287,9 @@ class PrefsSettings(private val prefs: SharedPreferences, installedBefore: Boole
             suggestions = bool("suggestions", d.suggestions),
             privateNotifications = bool("privateNotifications", d.privateNotifications),
             snoozeMinutes = int("snoozeMinutes", d.snoozeMinutes),
+            alarmMinutes = int("alarmMinutes", d.alarmMinutes).takeIf { it in com.xern.xrncal.domain.EventAlarms.CHOICES } ?: d.alarmMinutes,
+            alarmPlace = enum("alarmPlace", d.alarmPlace),
+            suggestAlarm = bool("suggestAlarm", d.suggestAlarm),
             historyYears = SettingsMigration.history(from, int("historyYears", d.historyYears)),
             syncMinutes = int("syncMinutes", d.syncMinutes),
             deviceZone = bool("deviceZone", d.deviceZone),
@@ -329,6 +337,9 @@ class PrefsSettings(private val prefs: SharedPreferences, installedBefore: Boole
             .putBoolean("suggestions", s.suggestions)
             .putBoolean("privateNotifications", s.privateNotifications)
             .putInt("snoozeMinutes", s.snoozeMinutes)
+            .putInt("alarmMinutes", s.alarmMinutes)
+            .putString("alarmPlace", s.alarmPlace.name)
+            .putBoolean("suggestAlarm", s.suggestAlarm)
             .putInt("historyYears", s.historyYears)
             .putInt("syncMinutes", s.syncMinutes)
             .putBoolean("deviceZone", s.deviceZone)

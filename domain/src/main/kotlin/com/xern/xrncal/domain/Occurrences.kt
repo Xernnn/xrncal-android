@@ -268,7 +268,7 @@ object Occurrences {
             resourceId = resourceId, calendarId = calendarId, uid = v.uid, recurrenceId = rid,
             title = v.title, location = v.location, notes = v.notes, allDay = allDay,
             start = s, end = e, firstDay = firstDay, lastDay = maxOf(firstDay, lastDay),
-            recurring = recurring, exception = exception, reminders = v.reminders, color = v.color,
+            recurring = recurring, exception = exception, reminders = v.reminders, color = v.color, alarm = v.alarm,
         )
     }
 
