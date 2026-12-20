@@ -96,6 +96,15 @@ class Graph(
     private val keepChannels: (List<Pair<String, String>>) -> Unit = {},
     /** Fetches subscribed calendars' feeds. */
     feedClient: com.xern.xrncal.data.FeedClient = com.xern.xrncal.data.OkFeeds(),
+    /** The owner's clock app, if it's there, and the evening's look at the next morning (docs/spec.md, "Alarms"). */
+    clockApp: com.xern.xrncal.data.ClockLink = com.xern.xrncal.data.NoClock,
+    wakeLog: com.xern.xrncal.data.WakeLog = com.xern.xrncal.data.MemoryWakeLog(),
+    evening: AlarmScheduler = object : AlarmScheduler {
+        override fun set(at: Long) = Unit
+        override fun cancel() = Unit
+    },
+    suggestWake: (com.xern.xrncal.domain.Wake) -> Unit = {},
+    withdrawWake: (key: String) -> Unit = {},
     /** The event templates, kept on the phone. */
     val templates: com.xern.xrncal.data.TemplateStore = com.xern.xrncal.data.TemplateStore(),
 ) {
@@ -106,6 +115,8 @@ class Graph(
     val engine = SyncEngine(store, account, client = client)
     val events = EventRepository(store, { settings.value }, zone, clock, changed = { changedHere() })
     val reminders = ReminderPlanner(events, { settings.value }, rungLog, alarms, zone, clock, snoozes)
+    /** The events' alarms, which ring in the clock app. */
+    val wakes = com.xern.xrncal.data.WakePlanner(events, { settings.value }, clockApp, wakeLog, evening, suggestWake, withdrawWake, zone, clock)
     val feeds = com.xern.xrncal.data.Subscriptions(store, zone, clock, feedClient)
 
     /** Whether there is a subscription, so a sync has something to do without an account. */
@@ -150,10 +161,16 @@ class Graph(
     /** A widget was tapped: the Week view on [day]'s week, or this week's with none. */
     fun openWeek(day: LocalDate?) = weeks.ask(day ?: clock().atZone(settings.value.zoneId()).toLocalDate())
 
+    /** The events, the clock or the settings may have changed: the next reminder's alarm, then the clock app's. */
+    suspend fun replan() {
+        val _ = reminders.rearm()
+        wakes.push()
+    }
+
     /** Something changed on this phone: to the server soon, and the alarm follows it now. */
     private fun changedHere() {
         syncSoon()
-        scope.launch { reminders.rearm() }
+        scope.launch { replan() }
         refreshWidgets()
     }
 
@@ -202,7 +219,7 @@ class Graph(
         if (!account.connected) {
             // The subscriptions alone: each feed's failure is its own, shown in Accounts.
             if (withFeeds && feeds.refreshDue(everyFeed)) {
-                reminders.rearm()
+                replan()
                 refreshWidgets()
             }
             channels()
@@ -232,7 +249,7 @@ class Graph(
         // Each feed's failure is its own, kept on it for Accounts.
         if (withFeeds) feeds.refreshDue(everyFeed)
         _status.value = SyncStatus(false, account.lastSync, account.lastError)
-        reminders.rearm()
+        replan()
         refreshWidgets()
         channels()
         return end
@@ -255,7 +272,7 @@ class Graph(
         val sync = scope.launch { syncNow(withFeeds = false) }
         withTimeoutOrNull(waitMs) { sync.join() }
         reminders.ringing().forEach(show)
-        reminders.rearm()
+        replan()
     }
 
     /** Signs in: finds the calendars at [address]; returns what went wrong, or null. */
@@ -283,7 +300,7 @@ class Graph(
     suspend fun subscribe(link: String, name: String): String? = try {
         feeds.add(link, name)
         subscribed = true
-        reminders.rearm()
+        replan()
         refreshWidgets()
         channels()
         null
@@ -299,7 +316,7 @@ class Graph(
     suspend fun unsubscribe(id: String) {
         feeds.remove(id)
         subscribed = feeds.any()
-        reminders.rearm()
+        replan()
         refreshWidgets()
         channels()
     }
@@ -307,7 +324,7 @@ class Graph(
     /** A subscription fetched again now (its row's refresh); returns what went wrong, or null. */
     suspend fun refreshFeed(id: String): String? = try {
         if (feeds.refresh(id) > 0) {
-            reminders.rearm()
+            replan()
             refreshWidgets()
         }
         null
@@ -333,7 +350,7 @@ class Graph(
         account.lastSync = 0
         for (c in store.calendars()) if (c.account == com.xern.xrncal.data.CalendarEntity.CALDAV) store.removeCalendar(c.id)
         _status.value = SyncStatus()
-        reminders.rearm()
+        replan()
         refreshWidgets()
         channels()
     }
@@ -349,7 +366,7 @@ class Graph(
             subscribed = feeds.any()
             // onResume's sync came before this knew of the subscriptions: without an account, it did nothing.
             if (subscribed && !account.connected) syncSoon(0)
-            reminders.rearm()
+            replan()
             channels()
         }
     }
@@ -372,6 +389,14 @@ class Graph(
                 alarms = AndroidAlarmScheduler(context),
                 rungLog = PrefsRungLog(context.getSharedPreferences("reminders", Context.MODE_PRIVATE)),
                 snoozes = com.xern.xrncal.work.PrefsSnoozeLog(context.getSharedPreferences("reminders", Context.MODE_PRIVATE)),
+                clockApp = com.xern.xrncal.work.XrnClock(context),
+                wakeLog = com.xern.xrncal.work.PrefsWakeLog(context.getSharedPreferences("wakes", Context.MODE_PRIVATE)),
+                evening = AndroidAlarmScheduler(context, com.xern.xrncal.work.WakeNotes.EVENING, exactly = false),
+                suggestWake = { w ->
+                    val s = settings.value
+                    com.xern.xrncal.work.WakeNotes.show(context, w, com.xern.xrncal.ui.Format.is24(context, s.clock), s.zoneId(), s.privateNotifications)
+                },
+                withdrawWake = { com.xern.xrncal.work.WakeNotes.withdraw(context, it) },
                 refreshWidgets = { com.xern.xrncal.work.Widgets.refresh(context) },
                 keepChannels = { com.xern.xrncal.work.ReminderNotes.keepChannels(context, it) },
                 templates = com.xern.xrncal.data.TemplateStore(context.getSharedPreferences("templates", Context.MODE_PRIVATE)),

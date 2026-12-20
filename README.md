@@ -49,6 +49,9 @@ Calendar's layouts it copies.
   after every sync and after a reboot, each calendar on a **notification channel** of its own, so
   Android's settings can make one ring through and keep another silent. As in One Calendar, an
   event rings only for its own reminders; the defaults fill in new events.
+- **Alarms** for timed events, which ring in the owner's clock app on the phone, the watch or both,
+  and one suggested the evening before for a morning that has none (`docs/spec.md`, "Alarms"; hidden
+  in builds signed with another key).
 - **Widgets**: an agenda of the next 7, 14 or 30 days with their events as chips of their
   calendar's colour;
   a month and the date icon.

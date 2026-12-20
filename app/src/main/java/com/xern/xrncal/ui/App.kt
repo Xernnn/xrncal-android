@@ -158,7 +158,8 @@ fun App(graph: Graph) {
         val problem = if (holiday) null else graph.events.resource(o.resourceId)?.problem
         // Asked of the store: a notification's event can open before the calendars are on screen.
         val locked = holiday || graph.store.calendar(o.calendarId)?.readOnly == true
-        return Screen.Edit(EditorState(draft, o.calendarId), o, locked = locked, problem = problem)
+        // An alarm kept on the phone isn't in the event itself.
+        return Screen.Edit(EditorState(draft.copy(alarm = draft.alarm ?: graph.wakes.takenFor(o)), o.calendarId), o, locked = locked, problem = problem)
     }
 
     /** A drop moved: saved through the editor's path, of a repeating event that date alone (the laptop doesn't ask), then "Moved" with Undo, or "Changed" for a new start or end. */
@@ -396,6 +397,7 @@ fun App(graph: Graph) {
             // The laptop's suggestions learn from the events already there, read once the editor opens.
             val history by produceState<EventRepository.History?>(null, top) { value = graph.events.history() }
             val aids = editorAids(graph, settings, state, history, now, zone, EntryContext(today, firstDay), if (occ == null) defaults else null)
+                .copy(onAlarm = occ?.takeIf { top.locked }?.let { o -> { a -> scope.launch { graph.wakes.keep(o, a) } } })
             EditorScreen(
                 state, occ == null, choices, look,
                 onCancel = { stack.removeAt(stack.lastIndex) },
@@ -405,7 +407,9 @@ fun App(graph: Graph) {
                         asking = null
                         scope.launch {
                             if (occ == null) graph.events.create(state.calendarId, draft)
-                            else graph.events.update(occ, draft, s, state.calendarId)
+                            else {
+                                graph.events.update(occ, graph.wakes.saving(occ, draft, s), s, state.calendarId)
+                            }
                             anchor = draft.startDate
                             close()
                         }
@@ -469,13 +473,13 @@ fun App(graph: Graph) {
         }
         Screen.Options -> OptionsList(onPage = { stack += Screen.Option(it) }, onBack = { stack.removeAt(stack.lastIndex) })
         is Screen.Option -> OptionPageScreen(
-            top.page, settings, calendars,
+            top.page, settings, calendars, hasClock = graph.wakes.there,
             onChange = { change ->
                 val before = graph.settings.value
                 graph.settings.update(change)
                 val after = graph.settings.value
                 if (after.syncMinutes != before.syncMinutes) scope.launch { if (graph.wantsSync()) SyncWork.keep(context, after.syncMinutes) }
-                scope.launch { graph.reminders.rearm() }
+                scope.launch { graph.replan() }
                 graph.refreshWidgets()
             },
             onColor = { id, color -> scope.launch { graph.events.setColor(id, color, graph.settings) } },
@@ -630,6 +634,7 @@ fun editorAids(
     timeStep = settings.timeStep,
     eventMinutes = settings.eventMinutes,
     reminderDefaults = reminderDefaults,
+    alarm = if (graph.wakes.there) com.xern.xrncal.domain.EventAlarm(settings.alarmMinutes, settings.alarmPlace) else null,
 )
 
 /** How long "Deleted" offers Undo. */

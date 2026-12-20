@@ -62,6 +62,8 @@ import com.xern.xrncal.data.HourSize
 import com.xern.xrncal.data.Settings
 import com.xern.xrncal.data.ThemeMode
 import com.xern.xrncal.data.View
+import com.xern.xrncal.domain.AlarmPlace
+import com.xern.xrncal.domain.EventAlarms
 import com.xern.xrncal.domain.EventLength
 import com.xern.xrncal.domain.Reminders
 import java.time.DayOfWeek
@@ -205,6 +207,8 @@ fun OptionPageScreen(
     onChange: ((Settings) -> Settings) -> Unit,
     onColor: (String, Int) -> Unit,
     onBack: () -> Unit,
+    /** The clock app is there, so an event can have an alarm. */
+    hasClock: Boolean = false,
 ) = OptionsFrame(page.title, onBack) {
     when (page) {
         OptionPage.VIEWS -> ViewOptions(s, onChange)
@@ -214,7 +218,7 @@ fun OptionPageScreen(
             CalendarColors(calendars, onColor)
         }
         OptionPage.THEME -> ThemeOptions(s, onChange)
-        OptionPage.REMINDERS -> ReminderOptions(s, onChange)
+        OptionPage.REMINDERS -> ReminderOptions(s, onChange, hasClock)
         OptionPage.SYNC -> SyncOptions(s, onChange)
         OptionPage.ZONE -> ZoneOptions(s, onChange)
         OptionPage.WIDGET -> WidgetOptions(s, calendars, onChange)
@@ -294,12 +298,18 @@ private fun lengthLabel(m: Int) = when {
 }
 
 @Composable
-private fun ReminderOptions(s: Settings, onChange: ((Settings) -> Settings) -> Unit) {
+private fun ReminderOptions(s: Settings, onChange: ((Settings) -> Settings) -> Unit, hasClock: Boolean) {
     val context = LocalContext.current
     Section("Defaults")
     val choices = listOf<Int?>(null) + Reminders.ONE_CALENDAR_CHOICES
     Choose("Appointments", Reminders.choiceLabel(s.timedReminder), choices.map(Reminders::choiceLabel)) { i -> onChange { it.copy(timedReminder = choices[i]) } }
     Choose("All day appointments", Reminders.choiceLabel(s.allDayReminder), choices.map(Reminders::choiceLabel)) { i -> onChange { it.copy(allDayReminder = choices[i]) } }
+    if (hasClock) {
+        Section("Alarm")
+        Choose("Rings on", s.alarmPlace.label, AlarmPlace.entries.map { it.label }) { i -> onChange { it.copy(alarmPlace = AlarmPlace.entries[i]) } }
+        Choose("Time", EventAlarms.choiceLabel(s.alarmMinutes), EventAlarms.CHOICES.map(EventAlarms::choiceLabel)) { i -> onChange { it.copy(alarmMinutes = EventAlarms.CHOICES[i]) } }
+        Toggle("Suggest for the first event of a day", s.suggestAlarm) { on -> onChange { it.copy(suggestAlarm = on) } }
+    }
     Section("Notifications")
     Toggle("Notification data sensitive", s.privateNotifications) { on -> onChange { it.copy(privateNotifications = on) } }
     Choose("Snooze", Reminders.choiceLabel(s.snoozeMinutes), Settings.SNOOZES.map(Reminders::choiceLabel)) { i -> onChange { it.copy(snoozeMinutes = Settings.SNOOZES[i]) } }

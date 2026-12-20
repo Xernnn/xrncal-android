@@ -83,6 +83,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xern.xrncal.data.CalendarInfo
 import com.xern.xrncal.domain.EventDraft
+import com.xern.xrncal.domain.AlarmPlace
+import com.xern.xrncal.domain.EventAlarm
+import com.xern.xrncal.domain.EventAlarms
 import com.xern.xrncal.domain.EventReminder
 import com.xern.xrncal.domain.Frequency
 import com.xern.xrncal.domain.Occurrence
@@ -143,6 +146,7 @@ class EditorState(draft: EventDraft, calendarId: String) {
     var location by mutableStateOf(draft.location)
     var notes by mutableStateOf(draft.notes)
     var color by mutableStateOf(draft.color)
+    var alarm by mutableStateOf(draft.alarm)
 
     /** What a date, time or repeat typed into a new event's title said (the laptop's natural entry). */
     var entry by mutableStateOf<com.xern.xrncal.domain.ParsedEntry?>(null)
@@ -153,7 +157,7 @@ class EditorState(draft: EventDraft, calendarId: String) {
     /** The title saved: the typed one without the date and time it gave. */
     val savedTitle: String get() = entry?.title ?: title
 
-    fun draft() = EventDraft(savedTitle, allDay, startDate, startTime, endDate, endTime, zone, rule?.let { RepeatRules.fitUntil(it, allDay, zone) }, reminders, location, notes, color)
+    fun draft() = EventDraft(savedTitle, allDay, startDate, startTime, endDate, endTime, zone, rule?.let { RepeatRules.fitUntil(it, allDay, zone) }, reminders, location, notes, color, alarm.takeIf { !allDay })
 
     /**
      * The title typed: for a new event ([context] given) the date, time, length and repeat it
@@ -246,9 +250,9 @@ val LocalLocked = compositionLocalOf { false }
  * The editor, opened straight from an event as One Calendar and the laptop do (docs/spec.md, phase
  * 2 item 8): the bar in the event's colour with ✕, "Add" or "Edit", ⋮ (Copy, Share as text, Share as .ics), Delete and
  * ✓; then Subject, Calendar with the event's colour, All day, Start and End (date, time, time
- * zone; the lunar date under the start), Repeat, Location, Reminder and Description. An event
+ * zone; the lunar date under the start), Repeat, Location, Reminder, Alarm and Description. An event
  * that couldn't be sent says why at the top, with Keep mine and Keep theirs. A [locked] event (a
- * read-only calendar's, a holiday) shows its fields without ✓ or Delete.
+ * read-only calendar's, a holiday) shows its fields without ✓ or Delete; only an alarm can be set on it.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -407,6 +411,16 @@ fun EditorScreen(
                 }
                 Label("Reminder")
                 ReminderSection(state)
+                // Without the clock app there is nothing to ring it.
+                if (aids.alarm != null && !state.allDay) {
+                    Label("Alarm")
+                    CompositionLocalProvider(LocalLocked provides (locked && aids.onAlarm == null)) {
+                        AlarmSection(state.alarm, aids.alarm) {
+                            state.alarm = it
+                            aids.onAlarm?.invoke(it)
+                        }
+                    }
+                }
                 Label("Description")
                 Field(state.notes, { state.notes = it }, Modifier.padding(horizontal = 16.dp).heightIn(min = 96.dp), singleLine = false)
             }
@@ -598,6 +612,37 @@ private fun ReminderSection(state: EditorState) {
                         state.reminders = Reminders.normalize(list + EventReminder(m))
                     })
                 }
+            }
+        }
+    }
+}
+
+/** The event's alarm in the clock app: none, or what rings and how long before. [usual]: what one starts as. */
+@Composable
+private fun AlarmSection(alarm: EventAlarm?, usual: EventAlarm, onChange: (EventAlarm?) -> Unit) {
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        AlarmPicker("Alarm", alarm?.place?.label ?: "None", listOf("None") + AlarmPlace.entries.map { it.label }, Modifier.weight(1f)) { i ->
+            onChange(if (i == 0) null else (alarm ?: usual).copy(place = AlarmPlace.entries[i - 1]))
+        }
+        if (alarm != null) {
+            AlarmPicker("Alarm time", EventAlarms.choiceLabel(alarm.minutesBefore), EventAlarms.CHOICES.map(EventAlarms::choiceLabel), Modifier.weight(1.2f)) { i ->
+                onChange(alarm.copy(minutesBefore = EventAlarms.CHOICES[i]))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlarmPicker(name: String, value: String, options: List<String>, modifier: Modifier, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Picker(value, { open = true }, Modifier.fillMaxWidth().semantics { contentDescription = name })
+        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { i, o ->
+                DropdownMenuItem(text = { Text(o, style = type(15)) }, onClick = {
+                    open = false
+                    onPick(i)
+                })
             }
         }
     }

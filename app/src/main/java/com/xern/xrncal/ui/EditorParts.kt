@@ -71,6 +71,10 @@ data class EditorAids(
     val eventMinutes: Int = 60,
     /** A new event's reminder defaults: switching All day swaps one for the other while it is untouched. */
     val reminderDefaults: com.xern.xrncal.domain.Reminders.Defaults? = null,
+    /** What an alarm starts out as; null when there is no clock app to ring it. */
+    val alarm: com.xern.xrncal.domain.EventAlarm? = null,
+    /** An event that can't be changed has its alarm kept on the phone, as soon as it is picked: there is no ✓. */
+    val onAlarm: ((com.xern.xrncal.domain.EventAlarm?) -> Unit)? = null,
 )
 
 /** The emoji button in front of the subject, as One Calendar's and the laptop's. */

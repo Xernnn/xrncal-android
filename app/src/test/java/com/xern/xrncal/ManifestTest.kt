@@ -32,6 +32,7 @@ class ManifestTest {
             "android.permission.RECEIVE_BOOT_COMPLETED" to "the reminder alarm and a sync after a reboot",
             "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to "Options' Battery row (work/OemAutostart.kt)",
             "com.xern.xrnwea.permission.DAYS" to "the weather beside a day (data/Weather.kt)",
+            "com.xern.xrntool.permission.ALARMS" to "an event's alarm in the clock app (work/ClockApp.kt)",
         )
         needed.forEach { (permission, why) -> assertTrue("$permission, for $why", permission in asked) }
     }
