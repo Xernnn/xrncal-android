@@ -15,6 +15,13 @@
     <!-- Options, Synchronisation, Battery: asks once that the background sync is never held back. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- The weather beside each day of the List view, from the owner's weather app when it's on the
+         phone and signed with this app's key (data/Weather.kt). Anywhere else it's never granted. -->
+    <uses-permission android:name="com.xern.xrnwea.permission.DAYS" />
+    <queries>
+        <provider android:authorities="com.xern.xrnwea.days" />
+    </queries>
+
     <!-- allowBackup off and every backup domain excluded: the calendars live on the owner's server,
          and the login is sealed with a key that can't leave this phone anyway. -->
     <application

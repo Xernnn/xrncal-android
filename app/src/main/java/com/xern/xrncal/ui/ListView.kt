@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -113,7 +114,9 @@ fun AgendaRows(rows: List<Agenda.Row>, look: Look, onEvent: (Occurrence) -> Unit
                     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
                         Text(Format.listDay(day.date), style = type(15, FontWeight.Medium, if (day.date == look.today) ink.today else ink.text))
                         Spacer(Modifier.weight(1f))
-                        if (look.lunar) LunarMark(day.date, Format.lunar(day.date), type(12, color = ink.lunar))
+                        look.weather[day.date]?.let { WeatherMark(it) }
+                        // As wide as the full moon's chip, so the weather stands in one column down the list.
+                        if (look.lunar) Box(Modifier.widthIn(min = 56.dp), contentAlignment = Alignment.CenterEnd) { LunarMark(day.date, Format.lunar(day.date), type(12, color = ink.lunar)) }
                     }
                 }
                 Agenda.Kind.EVENTS -> item(key = row.key) {

@@ -109,7 +109,7 @@ fun App(graph: Graph) {
     val templates by graph.templates.flow.collectAsState()
     // The mark by the title: read again with every change in the store (a push marks one sent) and every sync.
     val pending by produceState(com.xern.xrncal.data.Pending.NONE, revision, status) { value = graph.events.pending(graph.account.connected, status.error) }
-    val look = lookOf(context, settings, calendars, today)
+    val look = lookOf(context, settings, calendars, today).copy(weather = rememberWeather())
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val hourHeight = settings.hourSize.dp.dp
