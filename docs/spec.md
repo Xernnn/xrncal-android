@@ -95,7 +95,10 @@ dates; today red), and below it one continuous list of the days that have events
 ("24 FRIDAY", today's in red, with the lunar date), a month header ("OCTOBER") when the month
 changes, and each event as a full-width card filled with its calendar's colour: title, then
 "16:00 – 17:00" and the location. A day's events are one block with thin dividers. Empty days are
-left out. The list keeps going either way, as One Calendar's agenda does: it reads six months
+left out. Beside the lunar date each day from today on has its weather when xrnwea, the owner's
+weather app, is on the phone: the picture, the high and the low, read from it each time the
+calendar comes to the front (1.9.0). Without that app nothing is there and nothing is asked. The
+list keeps going either way, as One Calendar's agenda does: it reads six months
 from the date it opens at and the six before, then six more at whichever end comes within ten
 rows of the screen. An end whose last six months had no events reads on to the next day with
 events further out (looked for a year out, then two, four and so on), so an empty half-year

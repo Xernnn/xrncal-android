@@ -3,4 +3,8 @@
     <!-- The xrncal tile's blue (resources/icon.svg of the laptop app): the launcher icon, the in-app
          tile, and the cut-out in the white glyph, which is painted in it. -->
     <color name="xrn_tile">#308FFE</color>
+    <!-- The weather beside a day in the List view, xrnwea's drawings: one set that reads on a light and a dark page. -->
+    <color name="weather_sun">#F2A32C</color>
+    <color name="weather_cloud">#9AA2AB</color>
+    <color name="weather_rain">#4A9AE6</color>
 </resources>

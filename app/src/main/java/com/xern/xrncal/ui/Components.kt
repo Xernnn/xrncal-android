@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.xern.xrncal.data.DayWeather
 import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.domain.Places
 import java.time.Instant
@@ -68,6 +69,8 @@ data class Look(
     val monthTimes: Boolean = true,
     /** Shown under each hour in the day and week gutters, when it differs from [zone]. */
     val secondZone: ZoneId? = null,
+    /** The days ahead as the weather app has them; empty without it. */
+    val weather: Map<LocalDate, DayWeather> = emptyMap(),
 ) {
     fun color(o: Occurrence): Color = Color(o.color ?: colors[o.calendarId] ?: 0xFF529CCA.toInt())
 

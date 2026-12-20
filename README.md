@@ -29,6 +29,9 @@ Calendar's layouts it copies.
 - The **lunar date** (âm lịch) on each day of the month, in the headers, the year and the
   editor, worked out on the phone by the same method as the laptop app; mùng 1 and rằm carry the
   laptop's moon chips (○ 1/10, ● 15/10).
+- The **weather** beside each coming day of the list (picture, high and low), when the owner's own
+  weather app is on the phone. Only an app signed with the same key can read it, so a build of
+  your own shows none, and xrncal itself never asks the internet for weather.
 - **xrncal's own look** over One Calendar's layout: the laptop's accent and today red, its week
   header (the weekday over the date, today's on a filled circle, the weekend named in red), and
   the hours as numbers only (08, 09 … 23).
