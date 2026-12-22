@@ -767,6 +767,20 @@ TalkBack names it and tests can find it.
   Each case is saved as a picture (`-Pshots=<dir>`, or `app/build/shots`).
 - `ManifestTest`: the widgets' receivers and the share provider (Snooze is an explicit broadcast to the reminder receiver, which needs no filter).
 
+## Motion
+
+Since 1.11.0. Compose times all of it, so Android's "Animator duration scale" stretches it or, at
+zero, switches it off.
+
+- **Pages** (`ui/Motion.kt`): the editor rises into place, Search, Accounts and Options come from the
+  side, and each leaves the way it came. A back swipe moves the page with the finger where Android
+  tells apps of it, and lets it fall back if the swipe is given up. A page on its way out takes no
+  taps, and a page covered by another keeps its state (what was searched for).
+- **The views** turn past a third of the way, or on a flick. Changing the view, or going to a
+  date, fades the new one in over the old.
+- **Events** already read are in a page's first frame (`EventRepository.ready` keeps the last 16
+  ranges, until a change), where they came in one frame after it.
+
 ## xrncal's touches: the laptop's look over One Calendar's layout
 
 One Calendar's layout stays (top bar, drawer, month cells, list, editor); these carry the laptop
