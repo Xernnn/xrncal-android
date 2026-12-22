@@ -164,8 +164,9 @@ editor opens on that date's fields or the series'. One date of a series stays in
 
 **Look.** One Calendar's default light theme (#F5F5F5 bars, white page) and dark theme (#202125
 page, #36373B bars); calendar colours drawn as solid fills with white text (dark text on a light
-colour). On top of that, the xrn family's: MiSans VF for every text, xrncal's tile as the app
-icon, light and dark following the phone, and (since xrncal's touches, below) the laptop
+colour). On top of that, the xrn family's: MiSans VF for every text with handwritten numbers
+(`xrn_hand.ttf`, a font of its own), xrncal's tile as the app icon and, top left, as the menu
+button, light and dark following the phone, and (since xrncal's touches, below) the laptop
 xrncal's accent and today red. Figures and short
 labels only: no hints, explanations, empty-state sentences or legends.
 
