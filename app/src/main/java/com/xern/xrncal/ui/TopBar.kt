@@ -1,5 +1,6 @@
 package com.xern.xrncal.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,19 +50,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xern.xrncal.R
 import com.xern.xrncal.data.CalendarInfo
 import com.xern.xrncal.data.EventRepository
 import com.xern.xrncal.data.Pending
 import com.xern.xrncal.data.View
 
 /**
- * One Calendar's top bar: the menu, the period's title with its subtitle under it ("week 48" in
+ * One Calendar's top bar: the menu (behind xrncal's tile, where One Calendar has three lines), the period's title with its subtitle under it ("week 48" in
  * the week, the month in the day; tapping it zooms out to the month), then `+` (a menu with "Add
  * appointment"), the filter (the calendars, each with a checkbox in its colour) and Today (today's
  * date in a calendar glyph). Tapping the title, or holding Today, opens [Jump]'s month picker.
@@ -84,7 +88,7 @@ fun TopBar(
     var adding by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(ink.bar).statusBarsPadding().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarIcon(Icons.Filled.Menu, onMenu, description = "Menu")
+        IconButton(onClick = onMenu, Modifier.padding(start = 6.dp)) { Image(painterResource(R.drawable.tile), contentDescription = "Menu", modifier = Modifier.size(30.dp)) }
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

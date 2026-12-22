@@ -12,9 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
@@ -98,11 +96,11 @@ fun onColor(c: Color): Color = if (c.luminance() > 0.6f) Color(0xFF1B1B1B) else 
  */
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 val MiSans = FontFamily(
-    Font(R.font.misans_regular, FontWeight.Normal),
-    Font(R.font.misans_medium, FontWeight.Medium),
-    Font(R.font.misans_demibold, FontWeight.SemiBold),
-    Font(R.font.misans_vf, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(630))),
-    Font(R.font.misans_vf, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    xrnFont(R.font.misans_regular, FontWeight.Normal, 330),
+    xrnFont(R.font.misans_medium, FontWeight.Medium, 380),
+    xrnFont(R.font.misans_demibold, FontWeight.SemiBold, 450),
+    xrnFont(R.font.misans_vf, FontWeight.Bold, 630),
+    xrnFont(R.font.misans_vf, FontWeight.ExtraBold, 700),
 )
 
 fun type(size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Color.Unspecified, lineHeight: TextUnit = 1.3.em) = TextStyle(
