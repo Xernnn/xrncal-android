@@ -15,12 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -77,13 +78,12 @@ data class EditorAids(
     val onAlarm: ((com.xern.xrncal.domain.EventAlarm?) -> Unit)? = null,
 )
 
-/** The emoji button in front of the subject, as One Calendar's and the laptop's. */
+/** The emoji button beside the title. */
 @Composable
 fun EmojiButton(onClick: () -> Unit) {
     val ink = LocalInk.current
     Box(
-        Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)).background(ink.field)
-            .clickable(enabled = !LocalLocked.current, role = Role.Button, onClick = onClick)
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !LocalLocked.current, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Emoji" },
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.Outlined.EmojiEmotions, contentDescription = null, tint = ink.muted) }
@@ -128,22 +128,27 @@ fun EmojiPanel(current: String?, favorites: List<String>, onPick: (String) -> Un
     }
 }
 
-/** Suggestions under a field as it is typed: a title's with its calendar's colour, or a place. */
+/** One suggestion: its words, the colour of its calendar (none for a place), and whether it is a template. */
+class Suggested(val text: String, val color: Int? = null, val template: Boolean = false)
+
+/** Suggestions under a field as it is typed, on a card of their own unless the field is on one already ([card] false). */
 @Composable
-fun SuggestionRows(items: List<Pair<String, Int?>>, onPick: (Int) -> Unit) {
+fun SuggestionRows(items: List<Suggested>, card: Boolean = true, onPick: (Int) -> Unit) {
     val ink = LocalInk.current
     if (items.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(4.dp)).background(ink.field)) {
-        items.forEachIndexed { i, (text, color) ->
-            Row(Modifier.fillMaxWidth().clickable { onPick(i) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (color != null) {
-                    Swatch(androidx.compose.ui.graphics.Color(color), 10.dp)
-                    Spacer(Modifier.width(10.dp))
+    val rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        items.forEachIndexed { i, s ->
+            Row(Modifier.fillMaxWidth().clickable { onPick(i) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (s.color != null) {
+                    Swatch(androidx.compose.ui.graphics.Color(s.color), 10.dp)
+                    Spacer(Modifier.width(12.dp))
                 }
-                Text(text, style = type(15, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.text, style = type(15, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (s.template) Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Template", tint = ink.faint, modifier = Modifier.size(18.dp))
             }
         }
     }
+    if (card) EditorCard(rows) else Column(content = rows)
 }
 
 /**
@@ -157,7 +162,7 @@ fun RepeatForm(state: EditorState, onPickUntil: () -> Unit) {
     val rule = state.rule ?: return
     val r = RepeatRules.parse(rule, state.startDate)
     if (r == null) {
-        Text("Custom: " + RepeatRules.describe(rule, state.startDate), style = type(14, color = ink.muted), modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        Text("Custom: " + RepeatRules.describe(rule, state.startDate), style = type(14, color = ink.muted), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         return
     }
     fun set(next: Repeat) {
@@ -175,18 +180,16 @@ fun RepeatForm(state: EditorState, onPickUntil: () -> Unit) {
         FormRow("on") {
             for (d in DayOfWeek.entries) {
                 val on = d in r.weekdays
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(Format.weekdayLetter(d), style = type(14, color = ink.text))
-                    Checkbox(
-                        checked = on,
-                        enabled = !LocalLocked.current,
-                        onCheckedChange = {
-                            val days = if (on) r.weekdays - d else r.weekdays + d
-                            if (days.isNotEmpty()) set(r.copy(weekdays = days))
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = ink.accent),
-                        modifier = Modifier.semantics { contentDescription = d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) },
-                    )
+                Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(if (on) ink.accent else ink.field)
+                            .toggleable(on, enabled = !LocalLocked.current, role = Role.Checkbox) {
+                                val days = if (on) r.weekdays - d else r.weekdays + d
+                                if (days.isNotEmpty()) set(r.copy(weekdays = days))
+                            }
+                            .semantics { contentDescription = d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(Format.weekdayLetter(d), style = type(14, FontWeight.Medium, if (on) androidx.compose.ui.graphics.Color.White else ink.text)) }
                 }
             }
         }
@@ -234,7 +237,7 @@ private fun unitName(f: Frequency, interval: Int): String = when (f) {
 @Composable
 private fun FormRow(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val ink = LocalInk.current
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = type(16, color = ink.muted), modifier = Modifier.width(56.dp))
         content()
     }
@@ -247,7 +250,7 @@ fun Dropdown(text: String, options: List<String>, modifier: Modifier = Modifier,
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(4.dp)).background(ink.field)
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(ink.field)
                 .clickable(enabled = !LocalLocked.current) { if (onOpen != null) onOpen() else open = true }.padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

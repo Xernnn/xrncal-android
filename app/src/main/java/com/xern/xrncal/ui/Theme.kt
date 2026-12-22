@@ -52,15 +52,23 @@ data class Ink(
     val screen: Color = page,
     /** A wallpaper is behind the views, which are then see-through. */
     val wallpaper: Boolean = false,
+    /** The editor's page, and the cards its rows sit on. */
+    val ground: Color = page,
+    val card: Color = sheet,
+    /** These colours before a wallpaper made them see-through; null when none did. */
+    private val under: Ink? = null,
 ) {
+    /** The colours for a page that covers the wallpaper: greys meant for a picture behind them are too bright on it. */
+    val solid: Ink get() = under ?: this
+
     /**
      * These colours over a wallpaper: the page see-through, the bars darker (lighter in the light
      * theme), the lines faint, as the laptop and One Calendar's themes draw them.
      */
     fun overWallpaper(dark: Boolean): Ink = if (dark) {
-        copy(page = Color(0x6B000000), bar = Color(0x8C000000), line = Color(0x2EFFFFFF), todayCell = Color(0x1FFFFFFF), faint = Color(0x80FFFFFF), lunar = Color(0xB3FFFFFF), muted = Color(0xD9FFFFFF), screen = page, wallpaper = true)
+        copy(page = Color(0x6B000000), bar = Color(0x8C000000), line = Color(0x2EFFFFFF), todayCell = Color(0x1FFFFFFF), faint = Color(0x80FFFFFF), lunar = Color(0xB3FFFFFF), muted = Color(0xD9FFFFFF), screen = page, wallpaper = true, under = this)
     } else {
-        copy(page = Color(0x8CFFFFFF), bar = Color(0xB3F5F5F5), line = Color(0x33000000), todayCell = Color(0x1A000000), screen = page, wallpaper = true)
+        copy(page = Color(0x8CFFFFFF), bar = Color(0xB3F5F5F5), line = Color(0x33000000), todayCell = Color(0x1A000000), screen = page, wallpaper = true, under = this)
     }
 
     companion object {
@@ -68,7 +76,7 @@ data class Ink(
             page = Color(0xFFFFFFFF), bar = Color(0xFFF5F5F5), text = Color(0xFF1B1B1B), muted = Color(0xFF6E6E6E), faint = Color(0xFFBDBDBD),
             line = Color(0xFFE6E6E6), todayCell = Color(0xFFF7F7F7), today = Color(0xFFEB5757), accent = Color(0xFF2383E2), accentTint = Color(0xFFE5F0FB),
             sheet = Color(0xFFFFFFFF), field = Color(0xFFF0F0F0), lunar = Color(0xFF9A9A9A), warn = Color(0xFFD93025),
-            moonNew = Color(0xFF0B7166), moonFull = Color(0xFF8A5A00),
+            moonNew = Color(0xFF0B7166), moonFull = Color(0xFF8A5A00), ground = Color(0xFFF3F3F4),
         )
         val Dark = Ink(
             page = Color(0xFF202125), bar = Color(0xFF36373B), text = Color(0xFFF1F1F1), muted = Color(0xFFA8A8AC), faint = Color(0xFF5C5D61),

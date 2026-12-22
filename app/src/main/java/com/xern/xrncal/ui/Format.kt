@@ -71,6 +71,12 @@ object Format {
     /** `Mon 24 Nov`. */
     fun dayShort(d: LocalDate): String = "${d.dayOfWeek.getDisplayName(TextStyle.SHORT, L)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.SHORT, L)}"
 
+    /** The editor's date: `Tue 24 Nov`, with the year when it isn't this year's. */
+    fun editorDay(d: LocalDate, today: LocalDate): String = dayShort(d) + if (d.year == today.year) "" else " ${d.year}"
+
+    /** A zone by its place: `Ho Chi Minh`, `Indiana/Knox`; `UTC` as it is. */
+    fun zonePlace(z: java.time.ZoneId): String = z.id.substringAfter('/').replace('_', ' ')
+
     /** `Monday 24 November 2026`. */
     fun dayLong(d: LocalDate): String = "${d.dayOfWeek.getDisplayName(TextStyle.FULL, L)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.FULL, L)} ${d.year}"
 

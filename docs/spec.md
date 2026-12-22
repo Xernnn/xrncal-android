@@ -143,8 +143,7 @@ detail view, so this app shows one first: an app bar in the calendar's colour wi
 a menu (delete), then the title, the date and time (with its zone when it isn't the phone's),
 the lunar date, the repeat rule, the reminders, the calendar, the location and the notes.
 
-**Editor.** Full screen; the app bar takes the chosen calendar's colour; ✕ at the left, "Add" or
-"Edit", ✓ at the right. Then, in this order:
+**Editor.** (How it looks since 1.11.0 is under phase 2, item 9.) Its fields:
 
 1. Subject.
 2. Calendar (its colour and name; read-only calendars aren't offered).
@@ -579,10 +578,10 @@ Tapping an event opens it.
 
 As in One Calendar and on the laptop; the detail page of phase 1 is gone.
 
-- The editor's bar: ✕, "Edit", ⋮ (**Copy**: a new event with the same fields; **Share as text**:
+- The editor's bar: ✕, **Delete**, ⋮ (**Copy**: a new event with the same fields; **Share as text**:
   the title, the date and time, and the place, a line each, for a chat app, which shows an `.ics`
   file as an attachment nobody opens; **Share as .ics**: the event as an `.ics` file), both
-  through Android's share sheet, **Delete**, ✓.
+  through Android's share sheet; **Save as template**, ✓.
 - **Delete** closes the editor and shows "Deleted" with **Undo** for a few seconds, as the laptop
   does; Undo puts the event back as it was (made again on the server if the delete had already
   gone there).
@@ -606,29 +605,35 @@ As in One Calendar and on the laptop; the detail page of phase 1 is gone.
   Keep mine and Keep theirs.
 - The lunar date shows under the start date.
 
-### 9. Editor like One Calendar's, with the laptop's extras
+### 9. Editor, with the laptop's extras
 
-In One Calendar's order:
+One Calendar's fields, but since 1.11.0 not its form of labels over boxes: a grey page (in the dark
+theme, the dark page) with the title in large letters beside a bar of the event's colour, and cards
+of rows, each its name at the left and what it is set to at the right, on one line. The page covers
+the wallpaper, and its bar has no colour of its own. In this order:
 
-1. **Subject**, with an **emoji button** in front: the laptop's panel, the emojis picked most
+1. **Title**, with an **emoji button** beside it: the laptop's panel, the emojis picked most
    first, then its built-in set by kind; the pick replaces the emoji the title starts with.
    **Title suggestions** from the events already there (the laptop's ranking) show under the
-   field as it is typed. **Templates**: ⋮ → Save as template keeps an event's title, calendar,
-   all-day, length (minutes, or days for an all-day one), place, colour and reminders on the
-   phone (not its date, repeat or description; one per title, newest first, twelve at most, in
-   the `templates` preferences as tab-separated lines under a version line). A new event shows
-   them as chips under an empty subject, and those its typed title starts with; a tap fills the
+   title as it is typed, after the templates it starts. **Templates**: the **Template** row of a new
+   event, always there, lists those kept, each in its colour with its length. A tap fills the
    fields at the start already chosen (the calendar too, if it can still take events; a template
-   with no reminder list keeps the new event's defaults, as Copy does); a long press offers to
-   delete one. Not shared with the laptop.
+   with no reminder list keeps the new event's defaults, as Copy does), the bin deletes one, and
+   "Save this one" keeps the event being written, as ⋮ → Save as template does for any event. A
+   template is a title, calendar, all-day, length (minutes, or days for an all-day one), place,
+   colour and reminders, on the phone (not the date, repeat or description; one per title,
+   newest first, twelve at most, in the `templates` preferences as tab-separated lines under a
+   version line). Not shared with the laptop.
 2. **Natural-language entry** for a new event (the laptop's `natural-entry.ts`, ported with its
    test vectors): a date, time, length or repeat typed into the title ("Lunch with Sam tomorrow at
    12:30", "Họp 3h chiều thứ 6") fills those fields, and "Saved as …" shows the shorter title it
    will save.
-3. **Calendar**, with its account under it, and the **event colour** square.
-4. **All day**; **Start** and **End** (date, time, and the time-zone globe; the time list is in
-   the 15-minute steps of Options; the zone list leads with the preferred zones and the phone's).
-5. **Repeat**, One Calendar's compact form: "every [N] [days / weeks / months / years]", "on [M T
+3. **All day**; **Starts** and **Ends**, whose date and time are each tapped (the time list is in
+   the 15-minute steps of Options), the lunar date under the start; **Time zone**, quieter while it
+   is the calendar's own (its list leads with the preferred zones and the phone's).
+4. **Calendar**, with the **event colour** at the end of its row.
+5. **Repeat**: never, every day, week, month or year, or Custom, which opens One Calendar's
+   compact form under the row: "every [N] [days / weeks / months / years]", "on [M T
    W T F S S]" for weeks (monthly, as Google Calendar offers it: "day 25", "the fourth Friday"
    while every month has one, and "the last Friday" when the start is in the month's last seven
    days, so a fourth Friday that is also the last offers both, `BYDAY=4FR` or `BYDAY=-1FR`; a
@@ -639,8 +644,8 @@ In One Calendar's order:
    "the last" under a start outside the last week opens as Custom),
    "ends [never / on date / after N times]". A rule this form can't show is kept as it is
    ("Custom").
-6. **Location**, with **suggestions from places used before** (the laptop's ranking).
-7. **Reminder**, One Calendar's list (above), several allowed.
+6. **Reminder**, One Calendar's list (above) to tick, several allowed; then the **Alarm** ("Alarms").
+7. **Location**, with **suggestions from places used before** (the laptop's ranking).
 8. **Description**.
 
 ### 10. Search
@@ -768,9 +773,7 @@ One Calendar's layout stays (top bar, drawer, month cells, list, editor); these 
 xrncal's signature touches over it.
 
 - **Colours.** The accent is the laptop's: #2383e2 in the light theme, the blurple #5865f2 in the
-  dark, in place of One Calendar's light blue. It colours the Options bars, an editor bar with no
-  calendar colour to take, switches, the selected drawer item, the `+` menu, links and buttons; an
-  editor's bar in its calendar's colour stays so. The default signal colour (today) is the
+  dark, in place of One Calendar's light blue. It colours the Options bars, the editor's ✓, switches, the selected drawer item, the `+` menu, links and buttons. The default signal colour (today) is the
   laptop's red, #eb5757 light and #f0616d dark. Settings saved before (version 2 or older) with One
   Calendar's red (#f44336), the old default, move to the new one, since every save wrote it
   whether or not it was picked; any other colour stays, and so does One Calendar's red picked
