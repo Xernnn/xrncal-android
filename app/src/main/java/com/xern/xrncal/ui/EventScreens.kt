@@ -125,9 +125,9 @@ fun ScopeDialog(title: String, onThis: () -> Unit, onFollowing: () -> Unit, onAl
 
 // ---------------- editor ----------------
 
-/** The editor's fields while they are being changed. */
+/** The editor's fields while they are being changed. [timePicked]: the start was chosen (an hour tapped), so a template keeps it. */
 @Stable
-class EditorState(draft: EventDraft, calendarId: String) {
+class EditorState(draft: EventDraft, calendarId: String, private val timePicked: Boolean = true) {
     /** What the editor opened with: ✓ with nothing changed saves nothing. */
     private val initial = draft
     private val initialCalendar = calendarId
@@ -206,9 +206,15 @@ class EditorState(draft: EventDraft, calendarId: String) {
         }
     }
 
-    /** A template picked for a new event: its title, calendar (when it can take events), kind, length, place, colour and reminders, at the start chosen. */
+    /** The start a template gave, which the next one picked may change again. */
+    private var templateTime: LocalTime? = null
+
+    /** A template picked for a new event: its title, calendar (when it can take events), kind, length, place, colour and reminders, at the start chosen, or at its own time while none was. */
     fun takeTemplate(t: com.xern.xrncal.domain.EventTemplate, calendars: List<String>) {
-        val d = com.xern.xrncal.domain.EventTemplates.apply(t, draft())
+        val untouched = !timePicked && startDate == initial.startDate && startTime == (templateTime ?: initial.startTime)
+        val d = com.xern.xrncal.domain.EventTemplates.apply(t, draft(), atItsTime = untouched)
+        if (untouched) templateTime = d.startTime
+        startTime = d.startTime
         title = d.title
         entry = null
         entryBase = null

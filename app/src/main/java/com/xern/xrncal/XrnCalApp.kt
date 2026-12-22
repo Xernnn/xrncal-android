@@ -105,7 +105,7 @@ class Graph(
     },
     suggestWake: (com.xern.xrncal.domain.Wake) -> Unit = {},
     withdrawWake: (key: String) -> Unit = {},
-    /** The event templates, kept on the phone. */
+    /** The event templates, shared with the laptop by the sync. */
     val templates: com.xern.xrncal.data.TemplateStore = com.xern.xrncal.data.TemplateStore(),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -115,7 +115,7 @@ class Graph(
     /** Whether a view has read its events since the process started: the app is then open (App). */
     val eventsRead = MutableStateFlow(false)
 
-    val engine = SyncEngine(store, account, client = client)
+    val engine = SyncEngine(store, account, client = client, templates = templates)
     val events = EventRepository(store, { settings.value }, zone, clock, changed = { changedHere() })
     val reminders = ReminderPlanner(events, { settings.value }, rungLog, alarms, zone, clock, snoozes)
     /** The events' alarms, which ring in the clock app. */

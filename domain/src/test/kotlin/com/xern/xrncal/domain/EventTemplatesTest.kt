@@ -6,7 +6,7 @@ import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Event templates: an event kept to start new ones from, on the phone. */
+/** Event templates: an event kept to start new ones from. */
 class EventTemplatesTest {
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
     private fun d(s: String) = LocalDate.parse(s)
@@ -17,11 +17,13 @@ class EventTemplatesTest {
     @Test
     fun aTemplateKeepsTitleCalendarLengthPlaceColourAndRemindersNotTheDateOrRepeat() {
         val k = EventTemplates.of(gym, "fit")
-        assertEquals(EventTemplate("🏋️ Gym", "fit", false, minutes = 75, location = "Made-up Gym, District 1", color = 0xFF795548.toInt(), reminders = listOf(EventReminder(30))), k)
+        assertEquals(EventTemplate("🏋️ Gym", "fit", false, minutes = 75, location = "Made-up Gym, District 1", color = 0xFF795548.toInt(), reminders = listOf(EventReminder(30)), startTime = t("17:30")), k)
         // Started on Friday at 07:00: the template's length from there, no repeat, no notes.
         val fresh = EventDraft("", false, d("2026-12-11"), t("07:00"), d("2026-12-11"), t("08:00"), zone, reminders = listOf(EventReminder(15)))
         val made = EventTemplates.apply(k, fresh)
         assertEquals(EventDraft("🏋️ Gym", false, d("2026-12-11"), t("07:00"), d("2026-12-11"), t("08:15"), zone, null, listOf(EventReminder(30)), "Made-up Gym, District 1", "", 0xFF795548.toInt()), made)
+        // With no time picked for the new event, the template's own.
+        assertEquals(t("17:30") to t("18:45"), EventTemplates.apply(k, fresh, atItsTime = true).let { it.startTime to it.endTime })
         // Late in the evening, it runs past midnight.
         val late = EventTemplates.apply(k, fresh.copy(startTime = t("23:30"), endTime = t("23:59")))
         assertEquals(d("2026-12-12") to t("00:45"), late.endDate to late.endTime)
@@ -42,18 +44,6 @@ class EventTemplatesTest {
     }
 
     @Test
-    fun oneTemplateATitleNewestFirstAndAtMostTwelve() {
-        var list = emptyList<EventTemplate>()
-        list = EventTemplates.put(list, EventTemplate("Gym", "fit", false, 60))
-        list = EventTemplates.put(list, EventTemplate("Dentist", "home", false, 30))
-        list = EventTemplates.put(list, EventTemplate("gym", "fit", false, 90))
-        assertEquals(listOf("gym" to 90, "Dentist" to 30), list.map { it.title to it.minutes })
-        repeat(20) { list = EventTemplates.put(list, EventTemplate("T$it", "home", false)) }
-        assertEquals(EventTemplates.MAX, list.size)
-        assertEquals("T19", list.first().title)
-    }
-
-    @Test
     fun theTemplatesATitleStartsWithAreFound() {
         val list = listOf(EventTemplate("🏋️ Gym", "fit", false), EventTemplate("Giỗ ông nội", "family", true), EventTemplate("Dentist", "home", false))
         assertEquals(listOf("🏋️ Gym", "Giỗ ông nội"), EventTemplates.matching(list, "g").map { it.title })
@@ -65,16 +55,29 @@ class EventTemplatesTest {
     @Test
     fun theyAreKeptAsTextAndReadBack() {
         val list = listOf(
-            EventTemplate("Tab\there, new\nline, back\\slash", "cal:1", false, 75, 1, "Room 4\nLevel 2", 0xFFF44336.toInt(), listOf(EventReminder(30), EventReminder(1440, email = true))),
-            EventTemplate("Trip", "family", true, 60, 3, "", null, null),
-            EventTemplate("Quiet", "home", false, 45, 1, "", null, emptyList()),
+            KeptTemplate("a", 300, EventTemplate("Tab\there, new\nline, back\\slash", "cal:1", false, 75, 1, "Room 4\nLevel 2", 0xFFF44336.toInt(), listOf(EventReminder(30), EventReminder(1440, email = true)), t("18:00"))),
+            KeptTemplate("trip", 200, EventTemplate("Trip", "family", true, 60, 3, "", null, null)),
+            KeptTemplate("gone", 150, null),
+            KeptTemplate("quiet", 100, EventTemplate("Quiet", "home", false, 45, 1, "", null, emptyList())),
         )
         val text = EventTemplates.encode(list)
         assertEquals(list, EventTemplates.decode(text))
-        assertEquals(emptyList<EventTemplate>(), EventTemplates.decode(null))
-        assertEquals(emptyList<EventTemplate>(), EventTemplates.decode(EventTemplates.encode(emptyList())))
+        assertEquals(emptyList<KeptTemplate>(), EventTemplates.decode(null))
+        assertEquals(emptyList<KeptTemplate>(), EventTemplates.decode(EventTemplates.encode(emptyList())))
         // Another version's text, or a damaged line, is left out rather than misread.
-        assertEquals(emptyList<EventTemplate>(), EventTemplates.decode("2\nGym\tfit"))
+        assertEquals(emptyList<KeptTemplate>(), EventTemplates.decode("3\nGym\tfit"))
         assertEquals(list.drop(1), EventTemplates.decode(text.replaceFirst("\t75\t", "\tx\t")))
+    }
+
+    @Test
+    fun thoseKeptBefore1120AreReadInTheirOrder() {
+        val old = "1\n🏋️ Gym\tfit\t0\t75\t1\tMade-up Gym\tff795548\t30\nTrip\tfamily\t1\t60\t3\t\t\t-"
+        assertEquals(
+            listOf(
+                KeptTemplate("gym", 2, EventTemplate("🏋️ Gym", "fit", false, 75, 1, "Made-up Gym", 0xFF795548.toInt(), listOf(EventReminder(30)))),
+                KeptTemplate("trip", 1, EventTemplate("Trip", "family", true, 60, 3)),
+            ),
+            EventTemplates.decode(old),
+        )
     }
 }

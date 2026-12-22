@@ -144,7 +144,7 @@ fun App(graph: Graph) {
 
     fun add(day: LocalDate, hour: Int? = null) {
         val cal = defaultCalendar() ?: return
-        stack += Screen.Edit(EditorState(newDraft(day, hour, now, zone, settings.eventMinutes, defaults.forNew(false)), cal), null)
+        stack += Screen.Edit(EditorState(newDraft(day, hour, now, zone, settings.eventMinutes, defaults.forNew(false)), cal, timePicked = hour != null), null)
     }
 
     /** A new event over the hours picked on [day], [from] to [to] minutes past midnight (1440: the next midnight). */
@@ -473,9 +473,13 @@ fun App(graph: Graph) {
                 templates = templates,
                 onSaveTemplate = {
                     graph.templates.put(state.template())
+                    graph.syncSoon()
                     android.widget.Toast.makeText(context, "Template saved", android.widget.Toast.LENGTH_SHORT).show()
                 },
-                onRemoveTemplate = { graph.templates.remove(it) },
+                onRemoveTemplate = {
+                    graph.templates.remove(it)
+                    graph.syncSoon()
+                },
             )
         }
         Screen.Search -> {

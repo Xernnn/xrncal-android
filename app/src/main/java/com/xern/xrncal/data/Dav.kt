@@ -43,6 +43,9 @@ data class DavItem(val href: String, val etag: String?, val ics: String? = null)
  */
 data class DavDelta(val token: String?, val changed: List<DavItem>, val removed: List<String>, val truncated: Boolean = false)
 
+/** The calendar home: its calendars, and the event templates kept on it (null: none, or a server that keeps none). */
+data class DavHome(val calendars: List<DavCalendar>, val templates: String? = null)
+
 /** What the sync engine needs of a CalDAV server; [OkCalDav] over HTTP. */
 interface CalDav {
     /** The calendar home, found from the address the owner typed (RFC 6764 style). */
@@ -53,6 +56,12 @@ interface CalDav {
      * empty list, a 403 or 404 would remove every calendar from the phone.
      */
     fun calendars(home: String): List<DavCalendar>
+
+    /** [calendars], with the home's templates from the same answer. */
+    fun listing(home: String): DavHome = DavHome(calendars(home))
+
+    /** Keeps [text], the shared templates, on the home with PROPPATCH; returns the property's status, as [setColor] does. */
+    fun setTemplates(home: String, text: String): Int = 501
 
     /** Changes since [token] (null: everything); null when the server won't answer with a token. */
     fun syncCollection(calendar: String, token: String?): DavDelta?
@@ -161,14 +170,19 @@ class OkCalDav(address: String, private val user: String, private val password: 
     }
 
     /** The calendars listed at [url]; a [probe] (discovery trying the address as typed) reads a refusal as none there. */
-    private fun calendarsAt(url: String, probe: Boolean): List<DavCalendar> {
+    private fun calendarsAt(url: String, probe: Boolean): List<DavCalendar> = homeAt(url, probe).calendars
+
+    private fun homeAt(url: String, probe: Boolean): DavHome {
         val r = propfind(url, "1", CALENDAR_PROPS)
-        if (probe && r.status in listOf(403, 404, 405, 501)) return emptyList()
+        if (probe && r.status in listOf(403, 404, 405, 501)) return DavHome(emptyList())
         if (r.status != 207) throw DavFailure(r.status, r.body.take(200))
         val doc = parse(r.body) ?: throw DavFailure(r.status, "not a multistatus")
-        return doc.byName("response").mapNotNull { resp ->
+        var templates: String? = null
+        val calendars = doc.byName("response").mapNotNull { resp ->
             val href = resp.byName("href").firstOrNull()?.textContent?.trim() ?: return@mapNotNull null
             val ok = resp.byName("propstat").filter { ps -> ps.byName("status").firstOrNull()?.textContent?.contains(" 200") != false }
+            // On the home itself, not on anything in it.
+            if (samePlace(URI(r.url).resolve(href).toString(), url)) templates = ok.flatMap { it.byName("event-templates") }.firstOrNull()?.textContent?.takeIf { it.isNotBlank() }
             val types = ok.flatMap { it.byName("resourcetype") }
             if (types.none { t -> t.childElements().any { it.localName == "calendar" } }) return@mapNotNull null
             // A collection that names its components and leaves out VEVENT holds tasks only.
@@ -182,7 +196,13 @@ class OkCalDav(address: String, private val user: String, private val password: 
             val absolute = URI(r.url).resolve(href).toString()
             DavCalendar(absolute, name.ifEmpty { absolute.trimEnd('/').substringAfterLast('/') }, color, ctag, readOnly)
         }
+        return DavHome(calendars, templates)
     }
+
+    /** The same collection, whether or not either address ends in a slash or escapes a letter the other doesn't. */
+    private fun samePlace(a: String, b: String) = URI(a).path.trimEnd('/') == URI(b).path.trimEnd('/')
+
+    override fun listing(home: String): DavHome = homeAt(home, probe = false)
 
     override fun calendars(home: String): List<DavCalendar> = calendarsAt(home, probe = false)
 
@@ -262,13 +282,17 @@ class OkCalDav(address: String, private val user: String, private val password: 
 
     override fun delete(href: String, etag: String?): Int = call("DELETE", href, null, if (etag != null) mapOf("If-Match" to etag) else emptyMap()).status
 
-    override fun setColor(calendar: String, color: String): Int {
-        val r = call("PROPPATCH", calendar, PROPPATCH_COLOR.format(escape(color)).toRequestBody(xml))
+    override fun setColor(calendar: String, color: String): Int = setProperty(calendar, "calendar-color", PROPPATCH_COLOR.format(escape(color)))
+
+    override fun setTemplates(home: String, text: String): Int = setProperty(home, "event-templates", PROPPATCH_TEMPLATES.format(escape(text)))
+
+    private fun setProperty(url: String, name: String, body: String): Int {
+        val r = call("PROPPATCH", url, body.toRequestBody(xml))
         if (r.status >= 500) throw DavFailure(r.status, r.body.take(200))
         if (r.status != 207) return r.status
         // The property's own status: a multistatus can refuse it while the request went through.
         val doc = parse(r.body) ?: return 500
-        val status = doc.byName("propstat").firstOrNull { ps -> ps.byName("calendar-color").isNotEmpty() }
+        val status = doc.byName("propstat").firstOrNull { ps -> ps.byName(name).isNotEmpty() }
             ?.byName("status")?.firstOrNull()?.textContent?.trim()
             ?: return 200
         return Regex(""" (\d{3})( |$)""").find(status)?.groupValues?.get(1)?.toInt() ?: 500
@@ -306,7 +330,7 @@ class OkCalDav(address: String, private val user: String, private val password: 
         const val MAX_BYTES = 200L * 1024 * 1024
 
         private const val PROPFIND = """<?xml version="1.0" encoding="utf-8" ?>
-<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:CS="http://calendarserver.org/ns/" xmlns:I="http://apple.com/ns/ical/">
+<D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:CS="http://calendarserver.org/ns/" xmlns:I="http://apple.com/ns/ical/" xmlns:X="https://github.com/Xernnn/xrncal">
   <D:prop>
     %s
   </D:prop>
@@ -314,7 +338,7 @@ class OkCalDav(address: String, private val user: String, private val password: 
 
         // No sync-token here: Radicale works it out from every item, which costs seconds on a
         // large calendar (the laptop app measured it); the ctag decides whether to look further.
-        private const val CALENDAR_PROPS = "<D:resourcetype/><D:displayname/><I:calendar-color/><CS:getctag/><D:current-user-privilege-set/><C:supported-calendar-component-set/>"
+        private const val CALENDAR_PROPS = "<D:resourcetype/><D:displayname/><I:calendar-color/><CS:getctag/><D:current-user-privilege-set/><C:supported-calendar-component-set/><X:event-templates/>"
 
         private const val SYNC_COLLECTION = """<?xml version="1.0" encoding="utf-8" ?>
 <D:sync-collection xmlns:D="DAV:">
@@ -351,6 +375,16 @@ class OkCalDav(address: String, private val user: String, private val password: 
   <D:set>
     <D:prop>
       <I:calendar-color>%s</I:calendar-color>
+    </D:prop>
+  </D:set>
+</D:propertyupdate>"""
+
+        /** The shared templates, on the calendar home; the laptop asks for the same property. */
+        private const val PROPPATCH_TEMPLATES = """<?xml version="1.0" encoding="utf-8" ?>
+<D:propertyupdate xmlns:D="DAV:" xmlns:X="https://github.com/Xernnn/xrncal">
+  <D:set>
+    <D:prop>
+      <X:event-templates>%s</X:event-templates>
     </D:prop>
   </D:set>
 </D:propertyupdate>"""

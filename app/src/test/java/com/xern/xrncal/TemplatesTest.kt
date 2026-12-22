@@ -11,7 +11,7 @@ import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Event templates in the editor: saved from an event, kept on the phone, a new event started from one. */
+/** Event templates in the editor: saved from an event, kept across starts, a new event started from one. */
 class TemplatesTest {
     private val zone = ZoneId.of("Asia/Ho_Chi_Minh")
     private fun d(s: String) = LocalDate.parse(s)
@@ -45,5 +45,24 @@ class TemplatesTest {
         val other = EditorState(EventDraft("", false, d("2026-12-11"), t("07:00"), d("2026-12-11"), t("08:00"), zone), "home")
         other.takeTemplate(template, listOf("home"))
         assertEquals("home", other.calendarId)
+    }
+
+    @Test
+    fun withNoTimePickedATemplateStartsAtItsOwnAndTheNextOneAtIts() {
+        fun fresh(picked: Boolean) = EditorState(EventDraft("", false, d("2026-12-11"), t("07:00"), d("2026-12-11"), t("08:00"), zone), "home", timePicked = picked)
+        val gym = EventTemplate("Gym", "fit", false, 75, startTime = t("17:30"))
+        val state = fresh(picked = false)
+        state.takeTemplate(gym, emptyList())
+        assertEquals(t("17:30") to t("18:45"), state.startTime to state.endTime)
+        state.takeTemplate(gym.copy(title = "Run", startTime = t("06:00")), emptyList())
+        assertEquals(t("06:00") to t("07:15"), state.startTime to state.endTime)
+        // An hour tapped in the week, or a time set since, stands.
+        val tapped = fresh(picked = true)
+        tapped.takeTemplate(gym, emptyList())
+        assertEquals(t("07:00"), tapped.startTime)
+        val moved = fresh(picked = false)
+        moved.moveStart(d("2026-12-11"), t("10:00"))
+        moved.takeTemplate(gym, emptyList())
+        assertEquals(t("10:00"), moved.startTime)
     }
 }
