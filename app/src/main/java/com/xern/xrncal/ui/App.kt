@@ -101,6 +101,9 @@ fun App(graph: Graph) {
     val settings by graph.settings.flow.collectAsState()
     val revision by graph.store.revision.collectAsState()
     val status by graph.status.collectAsState()
+    // Android counts the app as open once the events are on screen, not at the first empty grid.
+    val eventsRead by graph.eventsRead.collectAsState()
+    androidx.activity.compose.ReportDrawnWhen { eventsRead }
     val now = rememberNow()
     val zone = settings.zoneId()
     val today = now.atZone(zone).toLocalDate()
@@ -109,7 +112,8 @@ fun App(graph: Graph) {
     val templates by graph.templates.flow.collectAsState()
     // The mark by the title: read again with every change in the store (a push marks one sent) and every sync.
     val pending by produceState(com.xern.xrncal.data.Pending.NONE, revision, status) { value = graph.events.pending(graph.account.connected, status.error) }
-    val look = lookOf(context, settings, calendars, today).copy(weather = rememberWeather())
+    val weather = rememberWeather()
+    val look = lookOf(context, settings, calendars, today).copy(weather = weather)
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val hourHeight = settings.hourSize.dp.dp
@@ -304,7 +308,7 @@ fun App(graph: Graph) {
                             subtitle = null
                             ListScreen(
                                 months, anchorState, firstDay, look, revision to settings.holidays,
-                                read = { from, to -> graph.events.occurrences(from, to) },
+                                read = { from, to -> graph.events.occurrences(from, to).also { graph.eventsRead.value = true } },
                                 dayWithEvents = { day, back, limit -> graph.events.dayWithEvents(day, back = back, limit = limit) },
                                 monthEvents = { from, to -> occurrences(graph, from, to, revision, settings.holidays) },
                                 onEvent = ::open,
@@ -680,6 +684,9 @@ private fun Follow(pager: PagerState, anchor: Anchor, onPage: (Int) -> Unit) {
 /** The events from [from] to [to], read again when anything changes; the last ones stay until then. */
 @Composable
 fun occurrences(graph: Graph, from: LocalDate, to: LocalDate, revision: Long, holidays: Set<String>): List<Occurrence> {
-    val state = produceState(emptyList<Occurrence>(), from, to, revision, holidays) { value = graph.events.occurrences(from, to) }
+    val state = produceState(remember { graph.events.ready(from, to) }.orEmpty(), from, to, revision, holidays) {
+        value = graph.events.occurrences(from, to)
+        graph.eventsRead.value = true
+    }
     return state.value
 }
