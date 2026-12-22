@@ -243,6 +243,12 @@ it, under one mutex.
    takes a new server's). A gone calendar holding a change not yet sent or a conflict stays until
    that is settled (up to 1.1.1, a 403, 404 or empty listing removed every calendar, unsent
    edits included, and the sync still said it went through).
+   The same answer carries the **event templates**, shared with the laptop as a property of the home
+   (`event-templates`, namespace `https://github.com/Xernnn/xrncal`): one line a template, saved or
+   deleted, with when. The phone merges them into its own, the later one winning, and writes the
+   list back with PROPPATCH when the server's differs; the format and the rules are in
+   `TemplateSync.kt`. A server that refuses the property leaves the templates on the phone, and
+   nothing about them fails a sync.
 3. **Push** each calendar's changes first: a new resource is PUT to `<calendar>/<name>.ics` with
    `If-None-Match: *`, a changed one with `If-Match: <etag>`, a deleted one is DELETEd with
    `If-Match`. A 412 on a PUT first reads the server's copy: when it reads the same as what is
@@ -617,13 +623,13 @@ the wallpaper, and its bar has no colour of its own. In this order:
    **Title suggestions** from the events already there (the laptop's ranking) show under the
    title as it is typed, after the templates it starts. **Templates**: the **Template** row of a new
    event, always there, lists those kept, each in its colour with its length. A tap fills the
-   fields at the start already chosen (the calendar too, if it can still take events; a template
+   fields at the start already chosen, or at the template's own time when none was (opened from +, not from an hour) (the calendar too, if it can still take events; a template
    with no reminder list keeps the new event's defaults, as Copy does), the bin deletes one, and
    "Save this one" keeps the event being written, as ⋮ → Save as template does for any event. A
-   template is a title, calendar, all-day, length (minutes, or days for an all-day one), place,
-   colour and reminders, on the phone (not the date, repeat or description; one per title,
-   newest first, twelve at most, in the `templates` preferences as tab-separated lines under a
-   version line). Not shared with the laptop.
+   template is a title, calendar, all-day, start time, length (minutes, or days for an all-day one), place,
+   colour and reminders (not the date, repeat or description; one per title,
+   newest first, thirty at most, in the `templates` preferences as tab-separated lines under a
+   version line). Since 1.12.0 the laptop has the same list ("Sync", 2).
 2. **Natural-language entry** for a new event (the laptop's `natural-entry.ts`, ported with its
    test vectors): a date, time, length or repeat typed into the title ("Lunch with Sam tomorrow at
    12:30", "Họp 3h chiều thứ 6") fills those fields, and "Saved as …" shows the shorter title it

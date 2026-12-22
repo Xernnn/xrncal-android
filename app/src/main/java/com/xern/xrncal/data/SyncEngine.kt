@@ -1,6 +1,7 @@
 package com.xern.xrncal.data
 
 import com.xern.xrncal.domain.Palette
+import com.xern.xrncal.domain.TemplateSync
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -46,9 +47,14 @@ class SyncEngine(
     private val store: CalendarStore,
     private val account: Account,
     private val io: CoroutineContext = Dispatchers.IO,
+    private val templates: TemplateStore? = null,
     private val client: (Account) -> CalDav = { OkCalDav(it.address, it.user, it.password) },
 ) {
     private val mutex = Mutex()
+
+    /** The home that won't keep templates, asked once a run; and what one was last sent. */
+    private var templatesRefused: String? = null
+    private var templatesSent: String? = null
 
     /**
      * Signs in: finds the calendar home from the address and lists its calendars, keeping both.
@@ -82,8 +88,10 @@ class SyncEngine(
         val dav = client(account)
         val home = account.home ?: dav.findHome().also { account.home = it }
         pushColors(dav)
-        val listed = dav.calendars(home)
+        val there = dav.listing(home)
+        val listed = there.calendars
         updateCalendars(listed)
+        syncTemplates(dav, home, there.templates)
         var report = SyncReport(calendars = listed.size)
         for (d in listed) {
             val cal = store.calendar(d.href) ?: continue
@@ -103,6 +111,24 @@ class SyncEngine(
             }
         }
         return report
+    }
+
+    /**
+     * The event templates here and on the server brought together (TemplateSync). Whatever goes wrong
+     * is left for the next sync and never fails this one: the events come first.
+     */
+    private fun syncTemplates(dav: CalDav, home: String, onServer: String?) {
+        val wanted = templates?.merge(onServer, TemplateSync.origin(home)) ?: return
+        // It said yes and then had nothing: it doesn't keep them.
+        if (templatesRefused == home || (onServer == null && wanted == templatesSent)) return
+        try {
+            when (dav.setTemplates(home, wanted)) {
+                in 200..299 -> templatesSent = wanted
+                429 -> Unit
+                else -> templatesRefused = home
+            }
+        } catch (_: DavFailure) {
+        }
     }
 
     /**

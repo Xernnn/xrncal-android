@@ -153,7 +153,8 @@ class RadicaleTest {
             user = this@RadicaleTest.user
             password = this@RadicaleTest.password
         }
-        val engine = SyncEngine(store, account, Dispatchers.IO)
+        val templates = com.xern.xrncal.data.TemplateStore()
+        val engine = SyncEngine(store, account, Dispatchers.IO, templates = templates)
         val events = EventRepository(store, { Settings() }, { zone }, { now })
 
         fun sync() = runBlocking { engine.sync() }
@@ -432,6 +433,29 @@ class RadicaleTest {
         // Set to none: no VALARM at all, which never rings on either app.
         assertNull(o.reminders)
         assertEquals("Bring the made-up voucher", o.notes)
+    }
+
+    @Test
+    fun templatesAreSharedSavedAndDeleted() {
+        val lunch = com.xern.xrncal.domain.EventTemplate("Ăn trưa <A&B>", work, false, 45, 1, "Quán 5", 0xFF0B8043.toInt(), listOf(com.xern.xrncal.domain.EventReminder(10)), LocalTime.of(12, 15))
+        val phone = Phone()
+        val other = Phone()
+        phone.templates.put(lunch)
+        phone.sync()
+        other.sync()
+        assertEquals(listOf(lunch), other.templates.value)
+        // Each saves one before hearing of the other's.
+        phone.templates.put(lunch.copy(title = "Swim"))
+        other.templates.put(lunch.copy(title = "Read"))
+        other.sync()
+        phone.sync()
+        other.sync()
+        assertEquals(setOf("Swim", "Read", lunch.title), phone.templates.value.map { it.title }.toSet())
+        assertEquals(phone.templates.value, other.templates.value)
+        other.templates.remove(lunch)
+        other.sync()
+        phone.sync()
+        assertEquals(setOf("Swim", "Read"), phone.templates.value.map { it.title }.toSet())
     }
 
     private fun propfindColor(url: String): String =
