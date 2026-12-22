@@ -51,6 +51,24 @@ class EventRepository(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, ParsedResource>>) = size > 4000
     }
 
+    /** What a range of dates was read at: anything that changes its answer. */
+    private data class RangeKey(val from: LocalDate, val to: LocalDate, val revision: Long, val zone: ZoneId, val holidays: Set<String>, val holidayColors: Map<String, Int>, val historyYears: Int, val day: LocalDate)
+
+    /** The last ranges read for the views, so a page seen again, or a view changed to, has its events in its first frame. */
+    private val ranges = object : LinkedHashMap<RangeKey, List<Occurrence>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RangeKey, List<Occurrence>>) = size > KEPT_RANGES
+    }
+
+    private fun rangeKey(from: LocalDate, to: LocalDate): RangeKey {
+        val s = settings()
+        val z = zone()
+        // The history's edge moves on with the clock; a day is near enough.
+        return RangeKey(from, to, store.revision.value, z, s.holidays, s.holidayColors, s.historyYears, clock().atZone(z).toLocalDate())
+    }
+
+    /** The shown calendars' dates from [from] to [to] if they have been read and nothing changed since, without waiting. */
+    fun ready(from: LocalDate, to: LocalDate): List<Occurrence>? = rangeKey(from, to).let { k -> synchronized(ranges) { ranges[k] } }
+
     /** [r] parsed: from the cache when it holds this version, else read (and kept, if [keep]). */
     private fun parse(r: ResourceEntity, z: ZoneId, keep: Boolean = true): ParsedResource? {
         val key = "${r.version}|${r.etag}|${r.ics.length}|${r.ics.hashCode()}|${z.id}"
@@ -100,7 +118,15 @@ class EventRepository(
         store.calendars().firstOrNull { it.local } ?: CalendarEntity("local:" + UUID.randomUUID(), CalendarEntity.LOCAL, "Phone", 0xFF308FFE.toInt(), sortKey = "000").also { store.putCalendar(it) }
 
     /** Every date from [from] to [to] (inclusive) of the shown calendars, holidays included. */
-    suspend fun occurrences(from: LocalDate, to: LocalDate, onlyShown: Boolean = true): List<Occurrence> = withContext(work) {
+    suspend fun occurrences(from: LocalDate, to: LocalDate, onlyShown: Boolean = true): List<Occurrence> {
+        if (!onlyShown) return read(from, to, false)
+        // The key is taken before reading: a change that comes in while it runs has another revision, and is read again.
+        val key = rangeKey(from, to)
+        synchronized(ranges) { ranges[key] }?.let { return it }
+        return read(from, to, true).also { synchronized(ranges) { ranges[key] = it } }
+    }
+
+    private suspend fun read(from: LocalDate, to: LocalDate, onlyShown: Boolean): List<Occurrence> = withContext(work) {
         val z = zone()
         val cals = store.calendars().filter { !onlyShown || it.shown }.map { it.id }
         val lo = from.atStartOfDay(z).toInstant().toEpochMilli() - DAY
@@ -440,6 +466,9 @@ class EventRepository(
 
     companion object {
         private const val DAY = 86_400_000L
+
+        /** Enough for the pages either side of the open one, in each view. */
+        private const val KEPT_RANGES = 16
         const val SERVER_GROUP = "server"
         const val LOCAL_GROUP = "local"
         const val HOLIDAY_GROUP = "holidays"

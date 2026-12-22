@@ -1,16 +1,15 @@
 package com.xern.xrncal.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,30 +20,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.EventRepeat
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Repeat
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -75,25 +70,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xern.xrncal.data.CalendarInfo
-import com.xern.xrncal.domain.EventDraft
 import com.xern.xrncal.domain.AlarmPlace
 import com.xern.xrncal.domain.EventAlarm
 import com.xern.xrncal.domain.EventAlarms
+import com.xern.xrncal.domain.EventDraft
 import com.xern.xrncal.domain.EventReminder
 import com.xern.xrncal.domain.Frequency
-import com.xern.xrncal.domain.Occurrence
 import com.xern.xrncal.domain.Reminders
 import com.xern.xrncal.domain.Repeat
 import com.xern.xrncal.domain.RepeatEnd
 import com.xern.xrncal.domain.RepeatRules
-import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -222,6 +221,21 @@ class EditorState(draft: EventDraft, calendarId: String) {
         reminders = d.reminders
     }
 
+    /**
+     * All day on or off: the reminders swap for the other kind's [defaults] while they are untouched, and
+     * an end no longer after its start moves (to the start's day, or an hour after it).
+     */
+    fun switchAllDay(on: Boolean, defaults: Reminders.Defaults?) {
+        if (defaults != null && reminders.orEmpty() == defaults.forNew(allDay)) reminders = defaults.forNew(on)
+        allDay = on
+        if (on && endDate.isBefore(startDate)) endDate = startDate
+        val start = java.time.LocalDateTime.of(startDate, startTime)
+        if (!on && java.time.LocalDateTime.of(endDate, endTime) <= start) {
+            endDate = start.plusHours(1).toLocalDate()
+            endTime = start.plusHours(1).toLocalTime()
+        }
+    }
+
     /** The event as a template, in the calendar it is in. */
     fun template(): com.xern.xrncal.domain.EventTemplate = com.xern.xrncal.domain.EventTemplates.of(draft(), calendarId)
 
@@ -247,14 +261,15 @@ class EditorState(draft: EventDraft, calendarId: String) {
 val LocalLocked = compositionLocalOf { false }
 
 /**
- * The editor, opened straight from an event as One Calendar and the laptop do (docs/spec.md, phase
- * 2 item 8): the bar in the event's colour with ✕, "Add" or "Edit", ⋮ (Copy, Share as text, Share as .ics), Delete and
- * ✓; then Subject, Calendar with the event's colour, All day, Start and End (date, time, time
- * zone; the lunar date under the start), Repeat, Location, Reminder, Alarm and Description. An event
- * that couldn't be sent says why at the top, with Keep mine and Keep theirs. A [locked] event (a
- * read-only calendar's, a holiday) shows its fields without ✓ or Delete; only an alarm can be set on it.
+ * The editor, opened straight from an event as the laptop does (docs/spec.md, phase 2 items 8 and
+ * 9): ✕, Delete, ⋮ (Copy, Share as text, Share as .ics, Save as template) and ✓ over a grey page; the
+ * title in large letters beside the event's colour; then white cards of rows, each its name and what
+ * it is set to on one line. When: All day, Starts, Ends, Time zone. Where it goes: Calendar with the
+ * colour, and Template for a new event. What it does: Repeat, Reminder, Alarm. Last, the place and the
+ * description. An event that couldn't be sent says why at the top, with Keep mine and Keep theirs. A
+ * [locked] event (a read-only calendar's, a holiday) shows its fields without ✓ or Delete; only an
+ * alarm can be set on it.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     state: EditorState,
@@ -272,157 +287,100 @@ fun EditorScreen(
     onKeepMine: () -> Unit = {},
     onKeepTheirs: () -> Unit = {},
     aids: EditorAids = EditorAids(),
-    /** The templates a new event can start from, under its subject. */
+    /** The templates a new event can start from. */
     templates: List<com.xern.xrncal.domain.EventTemplate> = emptyList(),
     onSaveTemplate: (() -> Unit)? = null,
     onRemoveTemplate: (com.xern.xrncal.domain.EventTemplate) -> Unit = {},
-) {
+) = CompositionLocalProvider(LocalInk provides LocalInk.current.solid, LocalLocked provides locked) {
     val ink = LocalInk.current
     val cal = calendars.firstOrNull { it.id == state.calendarId }
     var emojiOpen by remember { mutableStateOf(false) }
     var titleFocus by remember { mutableStateOf(false) }
     var placeFocus by remember { mutableStateOf(false) }
-    // The calendar's colour; xrncal's accent when there is none to take.
-    val bar = (state.color ?: cal?.color)?.let { Color(it) } ?: ink.accent
-    val fg = onColor(bar)
+    val color = (state.color ?: cal?.color)?.let { Color(it) } ?: ink.accent
     val problem = state.draft().problem()
     var picking by remember { mutableStateOf<String?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(ink.screen).imePadding()) {
-        Row(Modifier.fillMaxWidth().background(bar).statusBarsPadding().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarIcon(Icons.Filled.Close, onCancel, fg, "Cancel")
-            Text(if (adding) "Add" else "Edit", style = type(20, FontWeight.SemiBold, fg), modifier = Modifier.padding(start = 8.dp).weight(1f))
-            if (onCopy != null || onShare != null || onSaveTemplate != null) {
-                Box {
-                    BarIcon(Icons.Filled.MoreVert, { menu = true }, fg, "More")
-                    PopupMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (onCopy != null) DropdownMenuItem(text = { Text("Copy", style = type(15)) }, onClick = {
-                            menu = false
-                            onCopy()
-                        })
-                        if (onShareText != null) DropdownMenuItem(text = { Text("Share as text", style = type(15)) }, onClick = {
-                            menu = false
-                            onShareText()
-                        })
-                        if (onShare != null) DropdownMenuItem(text = { Text("Share as .ics", style = type(15)) }, onClick = {
-                            menu = false
-                            onShare()
-                        })
-                        if (onSaveTemplate != null && state.savedTitle.isNotBlank()) DropdownMenuItem(text = { Text("Save as template", style = type(15)) }, onClick = {
-                            menu = false
-                            onSaveTemplate()
-                        })
+    Column(Modifier.fillMaxSize().background(ink.ground).imePadding()) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarIcon(Icons.Filled.Close, onCancel, ink.text, "Cancel")
+            Spacer(Modifier.weight(1f))
+            if (!locked && onDelete != null) BarIcon(Icons.Outlined.Delete, onDelete, ink.text, "Delete")
+            EditorMenu(onCopy, onShareText, onShare, onSaveTemplate?.takeIf { state.savedTitle.isNotBlank() })
+            if (!locked) BarIcon(Icons.Filled.Check, { if (problem == null) onSave() }, if (problem == null) ink.accent else ink.faint, "Save")
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (syncProblem != null) {
+                EditorCard {
+                    Text(problemLabel(syncProblem), style = type(15, FontWeight.SemiBold, ink.warn), modifier = Modifier.padding(start = 16.dp, top = 14.dp))
+                    Row(Modifier.padding(horizontal = 4.dp)) {
+                        TextButton(onClick = onKeepMine) { Text("Keep mine", style = type(15, FontWeight.Medium, ink.accent)) }
+                        TextButton(onClick = onKeepTheirs) { Text("Keep theirs", style = type(15, FontWeight.Medium, ink.accent)) }
                     }
                 }
             }
-            if (!locked && onDelete != null) BarIcon(Icons.Outlined.Delete, onDelete, fg, "Delete")
-            if (!locked) BarIcon(Icons.Filled.Check, { if (problem == null) onSave() }, if (problem == null) fg else fg.copy(alpha = 0.4f), "Save")
-        }
-        CompositionLocalProvider(LocalLocked provides locked) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp).navigationBarsPadding()) {
-                if (syncProblem != null) {
-                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clip(RoundedCornerShape(8.dp)).background(ink.field).padding(12.dp)) {
-                        Text(problemLabel(syncProblem), style = type(15, FontWeight.SemiBold, ink.warn))
-                        Row {
-                            TextButton(onClick = onKeepMine) { Text("Keep mine", style = type(14, FontWeight.Medium, ink.accent)) }
-                            TextButton(onClick = onKeepTheirs) { Text("Keep theirs", style = type(14, FontWeight.Medium, ink.accent)) }
-                        }
-                    }
-                }
-                Label("Subject")
-                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (aids.emoji) {
-                        EmojiButton { emojiOpen = true }
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    Field(state.title, { state.typeTitle(it, if (adding) aids.entry else null, aids.eventMinutes) }, Modifier.weight(1f), onFocus = { titleFocus = it })
-                }
-                // A new event starts from a template: all of them under an empty subject, those it starts with as it is typed.
-                if (adding && !locked) {
-                    val shown = if (state.title.isBlank()) templates else com.xern.xrncal.domain.EventTemplates.matching(templates, state.title).filter { it.title != state.title }
-                    TemplateChips(shown, calendars, onPick = { state.takeTemplate(it, calendars.map { c -> c.id }) }, onRemove = onRemoveTemplate)
+            Column {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.padding(vertical = 10.dp).width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color))
+                    PlainField(
+                        state.title, { state.typeTitle(it.replace('\n', ' '), if (adding) aids.entry else null, aids.eventMinutes) }, "Title",
+                        Modifier.weight(1f).padding(start = 14.dp, top = 8.dp, bottom = 8.dp), type(26, FontWeight.SemiBold, ink.text), maxLines = 3, onFocus = { titleFocus = it },
+                    )
+                    if (aids.emoji && !locked) EmojiButton { emojiOpen = true }
                 }
                 // "Saved as …": the title without the date and time typed into it (the laptop's).
-                state.entry?.let { e -> Text("Saved as \u201c${e.title}\u201d", style = type(13, color = ink.muted), modifier = Modifier.padding(start = 20.dp, top = 4.dp)) }
+                state.entry?.let { e -> Text("Saved as \u201c${e.title}\u201d", style = type(13, color = ink.muted), modifier = Modifier.padding(start = 38.dp, bottom = 4.dp)) }
                 if (adding && titleFocus && !locked) {
-                    val found = remember(state.title, state.startDate, state.startTime, state.allDay) { aids.titles(state.title) }
-                    SuggestionRows(found.map { it.title to calendars.firstOrNull { c -> c.id == it.calendarId }?.color }) { i ->
-                        state.takeSuggestion(found[i], calendars.map { it.id })
-                    }
+                    val ids = calendars.map { it.id }
+                    // The templates the title starts first: one fills in more than a title used before does.
+                    val kept = com.xern.xrncal.domain.EventTemplates.matching(templates, state.title).filter { it.title != state.title }.take(3)
+                    val found = remember(state.title, state.startDate, state.startTime, state.allDay) { aids.titles(state.title) }.filter { f -> kept.none { it.title == f.title } }
+                    fun colorOf(id: String) = calendars.firstOrNull { it.id == id }?.color
+                    SuggestionRows(
+                        kept.map { Suggested(it.title, it.color ?: colorOf(it.calendarId), template = true) } + found.map { Suggested(it.title, colorOf(it.calendarId)) },
+                    ) { i -> if (i < kept.size) state.takeTemplate(kept[i], ids) else state.takeSuggestion(found[i - kept.size], ids) }
                 }
-                Label("Calendar")
-                var colorOpen by remember { mutableStateOf(false) }
-                Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { CalendarPicker(calendars, state.calendarId) { state.calendarId = it } }
-                    Row(
-                        Modifier.height(52.dp).clip(RoundedCornerShape(4.dp)).background(ink.field).clickable(enabled = !locked) { colorOpen = true }
-                            .semantics { contentDescription = "Event colour" }.padding(start = 12.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Swatch(Color(state.color ?: cal?.color ?: 0), 22.dp)
-                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = ink.muted)
-                    }
-                }
-                if (colorOpen) {
-                    ColorPickerDialog("Colour", state.color, cal?.color ?: 0, onPick = {
-                        state.color = it
-                        colorOpen = false
-                    }, onDismiss = { colorOpen = false })
-                }
-                Divider()
-                SwitchRow("All day", state.allDay) { on ->
-                    aids.reminderDefaults?.let { d -> if (state.reminders.orEmpty() == d.forNew(state.allDay)) state.reminders = d.forNew(on) }
-                    state.allDay = on
-                    if (on && state.endDate.isBefore(state.startDate)) state.endDate = state.startDate
-                    if (!on && java.time.LocalDateTime.of(state.endDate, state.endTime) <= java.time.LocalDateTime.of(state.startDate, state.startTime)) {
-                        val end = java.time.LocalDateTime.of(state.startDate, state.startTime).plusHours(1)
-                        state.endDate = end.toLocalDate()
-                        state.endTime = end.toLocalTime()
-                    }
-                }
-                Label("Start")
-                WhenRow(state.startDate, state.startTime, state.allDay, look, { picking = "startDate" }, { picking = "startTime" }, { picking = "zone" })
-                if (look.lunar) Text("Âm lịch " + Format.lunarLong(state.startDate), style = type(13, color = ink.muted), modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-                Label("End")
-                WhenRow(state.endDate, state.endTime, state.allDay, look, { picking = "endDate" }, { picking = "endTime" }, { picking = "zone" })
-                if (problem != null) Text(problem, style = type(13, color = ink.warn), modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-                if (!state.allDay && state.zone != look.zone) Text(state.zone.id, style = type(13, color = ink.muted), modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-                Divider()
-                SwitchRow("Repeat", state.rule != null) { on ->
-                    state.rule = if (on) RepeatRules.rule(com.xern.xrncal.domain.Repeat(Frequency.WEEKLY, weekdays = setOf(state.startDate.dayOfWeek)), state.startDate, state.allDay, state.zone) else null
-                }
-                RepeatForm(state) { picking = "until" }
-                Divider()
-                Label("Location")
-                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Field(state.location, { state.location = it }, Modifier.weight(1f), onFocus = { placeFocus = it })
-                    // One Calendar's "Navigation": the place in the owner's maps app (locked or not).
-                    if (state.location.isNotBlank()) {
-                        val context = androidx.compose.ui.platform.LocalContext.current
-                        Box(
-                            Modifier.padding(start = 10.dp).size(52.dp).clip(RoundedCornerShape(4.dp)).background(ink.field).clickable { openMap(context, state.location) },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Outlined.Map, contentDescription = "Map", tint = ink.muted) }
-                    }
-                }
-                if (placeFocus && !locked && state.location.isNotBlank()) {
-                    val places = remember(state.location) { aids.places(state.location) }
-                    SuggestionRows(places.map { it.location to null }) { i -> state.location = places[i].location }
-                }
-                Label("Reminder")
-                ReminderSection(state)
+            }
+            EditorCard {
+                SwitchRow("All day", state.allDay) { on -> state.switchAllDay(on, aids.reminderDefaults) }
+                WhenRow("Starts", state.startDate, state.startTime, state.allDay, look, picking?.removePrefix("start"), { picking = "startDate" }, { picking = "startTime" })
+                if (look.lunar) Text("Âm lịch " + Format.lunarLong(state.startDate), style = type(13, color = ink.muted), textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp))
+                WhenRow("Ends", state.endDate, state.endTime, state.allDay, look, picking?.removePrefix("end"), { picking = "endDate" }, { picking = "endTime" })
+                if (problem != null) Text(problem, style = type(13, color = ink.warn), textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+                // Seldom touched, so quieter than the rest, until it's another zone than the calendar's.
+                if (!state.allDay) ValueRow("Time zone", Format.zonePlace(state.zone), { picking = "zone" }, quiet = state.zone == look.zone)
+            }
+            EditorCard {
+                CalendarRow(calendars, state, cal)
+                if (adding && !locked) ValueRow("Template", "", { picking = "template" })
+            }
+            EditorCard {
+                RepeatRow(state) { picking = "until" }
+                ValueRow("Reminder", reminderLine(state.reminders.orEmpty()), { picking = "reminder" })
                 // Without the clock app there is nothing to ring it.
                 if (aids.alarm != null && !state.allDay) {
-                    Label("Alarm")
                     CompositionLocalProvider(LocalLocked provides (locked && aids.onAlarm == null)) {
-                        AlarmSection(state.alarm, aids.alarm) {
+                        AlarmRows(state.alarm, aids.alarm) {
                             state.alarm = it
                             aids.onAlarm?.invoke(it)
                         }
                     }
                 }
-                Label("Description")
-                Field(state.notes, { state.notes = it }, Modifier.padding(horizontal = 16.dp).heightIn(min = 96.dp), singleLine = false)
+            }
+            EditorCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PlainField(state.location, { state.location = it.replace('\n', ' ') }, "Location", Modifier.weight(1f).padding(16.dp), maxLines = 3, onFocus = { placeFocus = it })
+                    // One Calendar's "Navigation": the place in the owner's maps app (locked or not).
+                    if (state.location.isNotBlank()) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        BarIcon(Icons.Outlined.Map, { openMap(context, state.location) }, ink.muted, "Map")
+                    }
+                }
+                if (placeFocus && !locked && state.location.isNotBlank()) {
+                    val places = remember(state.location) { aids.places(state.location) }
+                    SuggestionRows(places.map { Suggested(it.location) }, card = false) { i -> state.location = places[i].location }
+                }
+                HorizontalDivider(color = ink.line, modifier = Modifier.padding(horizontal = 16.dp))
+                PlainField(state.notes, { state.notes = it }, "Description", Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 44.dp))
             }
         }
     }
@@ -432,6 +390,13 @@ fun EditorScreen(
         "startTime" -> TimeListPick(state.startTime, aids.timeStep, look.h24, { picking = null }) { state.moveStart(state.startDate, it) }
         "endTime" -> TimeListPick(state.endTime, aids.timeStep, look.h24, { picking = null }) { state.endTime = it }
         "zone" -> ZonePick(state.zone, aids.preferredZones, { picking = null }) { state.zone = it }
+        "reminder" -> ReminderPick(state.reminders.orEmpty(), { picking = null }) { state.reminders = it }
+        "template" -> TemplatePick(
+            templates, calendars, { picking = null },
+            onPick = { state.takeTemplate(it, calendars.map { c -> c.id }) },
+            onRemove = onRemoveTemplate,
+            onSave = onSaveTemplate?.takeIf { state.savedTitle.isNotBlank() },
+        )
         "until" -> {
             val r = state.rule?.let { RepeatRules.parse(it, state.startDate) }
             DatePick(r?.end?.until ?: state.startDate, { picking = null }) { u ->
@@ -452,52 +417,132 @@ fun EditorScreen(
     }
 }
 
-/** The templates as chips in their colours: a tap starts the event from one, a long press offers to delete it. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** ⋮: what can be done with the event as it stands; no button when there is nothing. */
 @Composable
-fun TemplateChips(templates: List<com.xern.xrncal.domain.EventTemplate>, calendars: List<CalendarInfo>, onPick: (com.xern.xrncal.domain.EventTemplate) -> Unit, onRemove: (com.xern.xrncal.domain.EventTemplate) -> Unit) {
-    val ink = LocalInk.current
-    if (templates.isEmpty()) return
-    var removing by remember { mutableStateOf<com.xern.xrncal.domain.EventTemplate?>(null) }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (t in templates) {
-            val color = t.color ?: calendars.firstOrNull { it.id == t.calendarId }?.color
-            Row(
-                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(ink.field)
-                    .combinedClickable(onLongClick = { removing = t }) { onPick(t) }
-                    .semantics { contentDescription = "Template " + t.title }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (color != null) {
-                    Swatch(Color(color), 10.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(t.title, style = type(14, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+private fun EditorMenu(onCopy: (() -> Unit)?, onShareText: (() -> Unit)?, onShare: (() -> Unit)?, onSaveTemplate: (() -> Unit)?) {
+    val items = listOf("Copy" to onCopy, "Share as text" to onShareText, "Share as .ics" to onShare, "Save as template" to onSaveTemplate)
+    if (items.all { it.second == null }) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        BarIcon(Icons.Filled.MoreVert, { open = true }, LocalInk.current.text, "More")
+        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((name, act) in items) {
+                if (act != null) DropdownMenuItem(text = { Text(name, style = type(15)) }, onClick = {
+                    open = false
+                    act()
+                })
             }
         }
     }
-    removing?.let { t ->
-        PopupSheet({ removing = null }) {
-            PopupHeader(t.title, color = t.color?.let { Color(it) })
-            PopupButtons({ removing = null }, "Delete template", {
-                onRemove(t)
-                removing = null
-            }, danger = true)
+}
+
+/**
+ * The templates a new event can start from, each in its colour with its length: a tap fills the event
+ * in, the bin takes one away. [onSave], when the event has a title, keeps it as one.
+ */
+@Composable
+fun TemplatePick(
+    templates: List<com.xern.xrncal.domain.EventTemplate>,
+    calendars: List<CalendarInfo>,
+    onDismiss: () -> Unit,
+    onPick: (com.xern.xrncal.domain.EventTemplate) -> Unit,
+    onRemove: (com.xern.xrncal.domain.EventTemplate) -> Unit,
+    onSave: (() -> Unit)? = null,
+) {
+    val ink = LocalInk.current
+    PopupSheet(onDismiss) {
+        PopupHeader("Templates")
+        if (templates.isEmpty()) Text("None yet", style = type(16, color = ink.muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            items(templates, key = { it.title }) { t ->
+                val color = t.color ?: calendars.firstOrNull { it.id == t.calendarId }?.color
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        onPick(t)
+                        onDismiss()
+                    }.padding(start = 24.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Swatch(color?.let { Color(it) } ?: ink.faint, 12.dp)
+                    Text(t.title, style = type(16, color = ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+                    Text(templateLength(t), style = type(14, color = ink.muted))
+                    IconButton(onClick = { onRemove(t) }) { Icon(Icons.Outlined.Delete, contentDescription = "Delete template ${t.title}", tint = ink.faint) }
+                }
+            }
         }
+        PopupButtons(onDismiss, if (onSave == null) null else "Save this one", {
+            onSave?.invoke()
+            onDismiss()
+        })
     }
 }
 
-@Composable
-private fun Label(text: String) {
-    Text(text, style = type(13, color = LocalInk.current.muted), modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
+/** How long a template's event is: "45 min", "1 h 30 min", "All day", "3 days". */
+fun templateLength(t: com.xern.xrncal.domain.EventTemplate): String = when {
+    t.allDay && t.days > 1 -> "${t.days} days"
+    t.allDay -> "All day"
+    t.minutes < 60 -> "${t.minutes} min"
+    t.minutes % 60 == 0 -> "${t.minutes / 60} h"
+    else -> "${t.minutes / 60} h ${t.minutes % 60} min"
 }
 
+/** A card of the editor's rows. */
 @Composable
-private fun Divider() = HorizontalDivider(color = LocalInk.current.line, modifier = Modifier.padding(top = 14.dp))
+fun EditorCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(LocalInk.current.card), content = content)
+}
+
+/** Text typed straight onto the page: no box and no label, only [hint] while it is empty. */
+@Composable
+fun PlainField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, style: TextStyle = type(16, color = LocalInk.current.text), maxLines: Int = Int.MAX_VALUE, onFocus: (Boolean) -> Unit = {}) {
+    val ink = LocalInk.current
+    BasicTextField(
+        value = value, onValueChange = onChange, readOnly = LocalLocked.current, textStyle = style, maxLines = maxLines, cursorBrush = SolidColor(ink.accent),
+        modifier = modifier.semantics { contentDescription = hint }.onFocusChanged { onFocus(it.isFocused) },
+        decorationBox = { field ->
+            Box {
+                // The field is already named by it.
+                if (value.isEmpty()) Text(hint, style = style.copy(color = ink.faint), modifier = Modifier.clearAndSetSemantics { })
+                field()
+            }
+        },
+    )
+}
+
+/** A row of the editor: what it is, and what it's set to at the right. [quiet]: one seldom touched. */
+@Composable
+private fun ValueRow(label: String, value: String, onClick: () -> Unit, quiet: Boolean = false, menu: @Composable () -> Unit = {}) {
+    val ink = LocalInk.current
+    val locked = LocalLocked.current
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = !locked, role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = type(if (quiet) 14 else 16, color = if (quiet) ink.muted else ink.text))
+        Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
+            Text(value, style = type(if (quiet) 14 else 16, color = ink.muted), textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // The menu drops from the value, at the right, not from the row's far side.
+            Box(Modifier.align(Alignment.BottomEnd)) { menu() }
+        }
+        if (!locked) Icon(Icons.Filled.UnfoldMore, contentDescription = null, tint = ink.faint, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+    }
+}
+
+/** A [ValueRow] whose choices drop down from it. */
+@Composable
+private fun MenuRow(label: String, value: String, options: List<String>, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ValueRow(label, value, { open = true }) {
+        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { i, o ->
+                DropdownMenuItem(text = { Text(o, style = type(15)) }, onClick = {
+                    open = false
+                    onPick(i)
+                })
+            }
+        }
+    }
+}
 
 @Composable
 fun Field(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, singleLine: Boolean = true, number: Boolean = false, password: Boolean = false, onFocus: (Boolean) -> Unit = {}) {
@@ -514,7 +559,7 @@ fun Field(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifi
             else -> KeyboardType.Text
         }),
         visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = ink.field, unfocusedContainerColor = ink.field,
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -528,7 +573,7 @@ fun Field(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifi
 private fun Picker(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
     val ink = LocalInk.current
     Row(
-        modifier.height(52.dp).clip(RoundedCornerShape(4.dp)).background(ink.field).clickable(enabled = !LocalLocked.current, onClick = onClick).padding(start = 12.dp, end = 4.dp),
+        modifier.height(52.dp).clip(RoundedCornerShape(10.dp)).background(ink.field).clickable(enabled = !LocalLocked.current, onClick = onClick).padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke()
@@ -565,86 +610,125 @@ fun CalendarPicker(calendars: List<CalendarInfo>, selected: String, onPick: (Str
 private fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val ink = LocalInk.current
     val locked = LocalLocked.current
-    Row(Modifier.fillMaxWidth().clickable(enabled = !locked) { onChange(!on) }.padding(start = 20.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = type(17, color = ink.text), modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = onChange, enabled = !locked, colors = SwitchDefaults.colors(checkedTrackColor = ink.accent))
+    Row(Modifier.fillMaxWidth().clickable(enabled = !locked) { onChange(!on) }.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = type(16, color = ink.text), modifier = Modifier.weight(1f))
+        Switch(
+            checked = on, onCheckedChange = onChange, enabled = !locked,
+            colors = SwitchDefaults.colors(checkedTrackColor = ink.accent, checkedThumbColor = Color.White, uncheckedTrackColor = ink.faint, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent),
+            thumbContent = { },
+        )
     }
 }
 
+/** "Starts" or "Ends" with its date and, for a timed event, its time, each opening its picker; the one being picked ([picking]: Date or Time) in the accent. */
 @Composable
-private fun WhenRow(date: LocalDate, time: LocalTime, allDay: Boolean, look: Look, onDate: () -> Unit, onTime: () -> Unit, onZone: () -> Unit) {
+private fun WhenRow(label: String, date: LocalDate, time: LocalTime, allDay: Boolean, look: Look, picking: String?, onDate: () -> Unit, onTime: () -> Unit) {
     val ink = LocalInk.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Picker(Format.dateButton(date), onDate, Modifier.weight(1.4f))
-        if (!allDay) {
-            Picker(Format.time(time, look.h24), onTime, Modifier.weight(0.9f))
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)).background(ink.field).clickable(enabled = !LocalLocked.current, onClick = onZone), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Language, contentDescription = "Time zone", tint = ink.muted)
-            }
-        }
+    val locked = LocalLocked.current
+    @Composable
+    fun part(text: String, what: String, onClick: () -> Unit) = Text(
+        text, style = type(17, FontWeight.Medium, if (picking == what) ink.accent else ink.text), maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !locked, onClickLabel = "$label, ${what.lowercase()}", role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
+    )
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = type(16, color = ink.text), modifier = Modifier.weight(1f))
+        part(Format.editorDay(date, look.today), "Date", onDate)
+        if (!allDay) part(Format.time(time, look.h24), "Time", onTime)
     }
 }
 
+/** The calendar the event goes in, and at the end of the row the event's own colour. */
 @Composable
-private fun ReminderSection(state: EditorState) {
+private fun CalendarRow(calendars: List<CalendarInfo>, state: EditorState, cal: CalendarInfo?) {
     val ink = LocalInk.current
-    // No VALARM and none chosen are the same here: neither rings.
-    val list = state.reminders.orEmpty()
-    var adding by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (list.isEmpty()) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(ink.field).padding(start = 12.dp, end = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("None", style = type(16, color = ink.text), modifier = Modifier.weight(1f))
-            }
-        }
-        for (r in list) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(ink.field).padding(start = 12.dp, end = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(Reminders.choiceLabel(r.minutesBefore) + if (r.email) " (email)" else "", style = type(16, color = ink.text), modifier = Modifier.weight(1f))
-                if (!LocalLocked.current) IconButton(onClick = { state.reminders = list - r }) { Icon(Icons.Filled.Close, contentDescription = "Remove reminder", tint = ink.muted) }
-            }
-        }
-        Box {
-            if (!LocalLocked.current) Text("+ Reminder", style = type(15, FontWeight.Medium, ink.accent), modifier = Modifier.clickable { adding = true }.padding(vertical = 8.dp, horizontal = 4.dp))
-            PopupMenu(expanded = adding, onDismissRequest = { adding = false }) {
-                for (m in Reminders.ONE_CALENDAR_CHOICES) {
-                    DropdownMenuItem(text = { Text(Reminders.choiceLabel(m), style = type(15)) }, onClick = {
-                        adding = false
-                        state.reminders = Reminders.normalize(list + EventReminder(m))
-                    })
+    var open by remember { mutableStateOf(false) }
+    var colouring by remember { mutableStateOf(false) }
+    val locked = LocalLocked.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            ValueRow("Calendar", cal?.name.orEmpty(), { open = true }) {
+                PopupMenu(expanded = open, onDismissRequest = { open = false }) {
+                    for (c in calendars) {
+                        DropdownMenuItem(leadingIcon = { Swatch(Color(c.color)) }, text = { Text(c.name, style = type(15)) }, onClick = {
+                            open = false
+                            state.calendarId = c.id
+                        })
+                    }
                 }
             }
         }
+        Box(
+            Modifier.padding(end = 6.dp).size(44.dp).clip(CircleShape).clickable(enabled = !locked, role = Role.Button) { colouring = true }.semantics { contentDescription = "Event colour" },
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.size(20.dp).clip(CircleShape).background(Color(state.color ?: cal?.color ?: ink.accent.toArgb()))) }
+    }
+    if (colouring) {
+        ColorPickerDialog("Colour", state.color, cal?.color ?: 0, onPick = {
+            state.color = it
+            colouring = false
+        }, onDismiss = { colouring = false })
+    }
+}
+
+/** The usual repeats in a menu, and the whole form under the row for anything else ("Custom"). */
+@Composable
+private fun RepeatRow(state: EditorState, onPickUntil: () -> Unit) {
+    var form by remember { mutableStateOf(false) }
+    val rule = state.rule
+    fun every(f: Frequency) = RepeatRules.rule(Repeat(f, weekdays = if (f == Frequency.WEEKLY) setOf(state.startDate.dayOfWeek) else emptySet()), state.startDate, state.allDay, state.zone)
+    MenuRow("Repeat", rule?.let { RepeatRules.describe(it, state.startDate) } ?: "Never", listOf("Never", "Every day", "Every week", "Every month", "Every year", "Custom")) { i ->
+        form = i == 5
+        when (i) {
+            0 -> state.rule = null
+            5 -> if (rule == null) state.rule = every(Frequency.WEEKLY)
+            else -> state.rule = every(listOf(Frequency.DAILY, Frequency.WEEKLY, Frequency.MONTHLY, Frequency.YEARLY)[i - 1])
+        }
+    }
+    AnimatedVisibility(form && rule != null) { Column(Modifier.padding(bottom = 12.dp)) { RepeatForm(state, onPickUntil) } }
+}
+
+/** What the Reminder row says: "15 minutes, 1 day", one by email marked, or "None" (no VALARM and none chosen are the same: neither rings). */
+fun reminderLine(list: List<EventReminder>): String =
+    list.joinToString(", ") { Reminders.choiceLabel(it.minutesBefore) + if (it.email) " (email)" else "" }.ifEmpty { "None" }
+
+/** [list] with [r] taken out, or put in when it wasn't there. */
+fun toggled(list: List<EventReminder>, r: EventReminder): List<EventReminder> = if (r in list) list - r else Reminders.normalize(list + r)
+
+/**
+ * The reminders to choose from, those chosen ticked: a tap ticks or unticks one, and several can be.
+ * One the list doesn't offer (set on the laptop, or sent by email) stays in it while this is open, so
+ * that unticking it can be undone.
+ */
+@Composable
+fun ReminderPick(chosen: List<EventReminder>, onDismiss: () -> Unit, onChange: (List<EventReminder>) -> Unit) {
+    val ink = LocalInk.current
+    val offered = remember { (Reminders.ONE_CALENDAR_CHOICES.map { EventReminder(it) } + chosen).distinct().sortedBy { it.minutesBefore } }
+    PopupSheet(onDismiss) {
+        PopupHeader("Reminder")
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+            items(offered) { r ->
+                val on = r in chosen
+                Row(
+                    Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { onChange(toggled(chosen, r)) }.padding(horizontal = 24.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(reminderLine(listOf(r)), style = type(16, if (on) FontWeight.Medium else FontWeight.Normal, if (on) ink.accent else ink.text), modifier = Modifier.weight(1f))
+                    if (on) Icon(Icons.Filled.Check, contentDescription = null, tint = ink.accent, modifier = Modifier.size(20.dp)) else Spacer(Modifier.size(20.dp))
+                }
+            }
+        }
+        PopupButtons(onDismiss, dismiss = "Done")
     }
 }
 
 /** The event's alarm in the clock app: none, or what rings and how long before. [usual]: what one starts as. */
 @Composable
-private fun AlarmSection(alarm: EventAlarm?, usual: EventAlarm, onChange: (EventAlarm?) -> Unit) {
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AlarmPicker("Alarm", alarm?.place?.label ?: "None", listOf("None") + AlarmPlace.entries.map { it.label }, Modifier.weight(1f)) { i ->
-            onChange(if (i == 0) null else (alarm ?: usual).copy(place = AlarmPlace.entries[i - 1]))
-        }
-        if (alarm != null) {
-            AlarmPicker("Alarm time", EventAlarms.choiceLabel(alarm.minutesBefore), EventAlarms.CHOICES.map(EventAlarms::choiceLabel), Modifier.weight(1.2f)) { i ->
-                onChange(alarm.copy(minutesBefore = EventAlarms.CHOICES[i]))
-            }
-        }
+private fun AlarmRows(alarm: EventAlarm?, usual: EventAlarm, onChange: (EventAlarm?) -> Unit) {
+    MenuRow("Alarm", alarm?.place?.label ?: "None", listOf("None") + AlarmPlace.entries.map { it.label }) { i ->
+        onChange(if (i == 0) null else (alarm ?: usual).copy(place = AlarmPlace.entries[i - 1]))
     }
-}
-
-@Composable
-private fun AlarmPicker(name: String, value: String, options: List<String>, modifier: Modifier, onPick: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Picker(value, { open = true }, Modifier.fillMaxWidth().semantics { contentDescription = name })
-        PopupMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEachIndexed { i, o ->
-                DropdownMenuItem(text = { Text(o, style = type(15)) }, onClick = {
-                    open = false
-                    onPick(i)
-                })
-            }
-        }
+    if (alarm != null) {
+        MenuRow("Rings", EventAlarms.choiceLabel(alarm.minutesBefore), EventAlarms.CHOICES.map(EventAlarms::choiceLabel)) { i -> onChange(alarm.copy(minutesBefore = EventAlarms.CHOICES[i])) }
     }
 }
 

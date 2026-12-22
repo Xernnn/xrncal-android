@@ -112,6 +112,9 @@ class Graph(
     private val _status = MutableStateFlow(SyncStatus(lastSync = account.lastSync, error = account.lastError))
     val status: StateFlow<SyncStatus> = _status
 
+    /** Whether a view has read its events since the process started: the app is then open (App). */
+    val eventsRead = MutableStateFlow(false)
+
     val engine = SyncEngine(store, account, client = client)
     val events = EventRepository(store, { settings.value }, zone, clock, changed = { changedHere() })
     val reminders = ReminderPlanner(events, { settings.value }, rungLog, alarms, zone, clock, snoozes)

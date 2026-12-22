@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.delay
 
 /** What the screens draw with: the calendars' colours, today, the clock and the lunar switch. */
+@Immutable
 data class Look(
     val colors: Map<String, Int> = emptyMap(),
     val today: LocalDate = LocalDate.now(),

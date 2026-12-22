@@ -1,6 +1,12 @@
 package com.xern.xrncal.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -101,6 +106,9 @@ fun App(graph: Graph) {
     val settings by graph.settings.flow.collectAsState()
     val revision by graph.store.revision.collectAsState()
     val status by graph.status.collectAsState()
+    // Android counts the app as open once the events are on screen, not at the first empty grid.
+    val eventsRead by graph.eventsRead.collectAsState()
+    androidx.activity.compose.ReportDrawnWhen { eventsRead }
     val now = rememberNow()
     val zone = settings.zoneId()
     val today = now.atZone(zone).toLocalDate()
@@ -109,7 +117,8 @@ fun App(graph: Graph) {
     val templates by graph.templates.flow.collectAsState()
     // The mark by the title: read again with every change in the store (a push marks one sent) and every sync.
     val pending by produceState(com.xern.xrncal.data.Pending.NONE, revision, status) { value = graph.events.pending(graph.account.connected, status.error) }
-    val look = lookOf(context, settings, calendars, today).copy(weather = rememberWeather())
+    val weather = rememberWeather()
+    val look = lookOf(context, settings, calendars, today).copy(weather = weather)
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
     val hourHeight = settings.hourSize.dp.dp
@@ -226,7 +235,10 @@ fun App(graph: Graph) {
         }
     }
 
-    BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+    /** Leaves the page on top; a second tap while it goes finds nothing more to leave. */
+    fun back() {
+        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+    }
     BackHandler(enabled = stack.isEmpty() && drawer.isOpen) { scope.launch { drawer.close() } }
 
     // Each view opens on the page that holds [anchor], the date the last one was on.
@@ -234,9 +246,7 @@ fun App(graph: Graph) {
     val weeks = remember(firstDay) { WeekStart.startOfWeek(today, firstDay) }
     val days = remember { today }
 
-    var title by remember { mutableStateOf("") }
-    var subtitle by remember { mutableStateOf<String?>(null) }
-    var todayAction by remember { mutableStateOf<() -> Unit>({}) }
+    val heading = remember { Heading() }
     val serverName = graph.account.address.let { a -> runCatching { java.net.URI(a.trim()).host }.getOrNull() ?: a }.ifBlank { "CalDAV" }
 
     LocalBackdrop.current()
@@ -268,26 +278,30 @@ fun App(graph: Graph) {
         },
     ) {
         Column(Modifier.fillMaxSize().then(if (stack.isEmpty()) Modifier else Modifier.clearAndSetSemantics {})) {
-            TopBar(
-                title, subtitle, today.dayOfMonth, calendars, serverName,
+            HeadingBar(
+                heading, today.dayOfMonth, calendars, serverName,
                 onMenu = { scope.launch { drawer.open() } },
                 onSubtitle = { view = View.MONTH },
                 onAdd = { add(if (view == View.DAY || YearMonth.from(anchor) != YearMonth.from(today)) anchor else today) },
-                onToday = { todayAction() },
                 onToggle = { id, on -> scope.launch { graph.events.setShown(id, on, graph.settings) } },
                 onJump = { jumping = YearMonth.from(anchor) },
                 pending = pending,
             )
             Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                key(view, firstDay, anchorState.turn) {
-                    when (view) {
+                // Another view, or a jump within one, fades in over the last, which keeps its events until it has gone.
+                AnimatedContent(
+                    Showing(view, firstDay, anchorState.turn), Modifier.fillMaxSize(),
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) using null }, label = "view",
+                ) { showing ->
+                    // The view on its way out says nothing more to the bar.
+                    val active = transition.targetState == EnterExitState.Visible
+                    val beside = rememberNeighbours()
+                    when (showing.view) {
                         View.MONTH -> {
                             val pager = rememberPagerState(initialPage = Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(anchor)))) { 2 * Pages.MONTHS }
                             Follow(pager, anchorState) { p -> anchor = months.plusMonths((p - Pages.MONTHS).toLong()).let { if (it == YearMonth.from(today)) today else it.atDay(1) } }
-                            title = Format.month(months.plusMonths((pager.currentPage - Pages.MONTHS).toLong()), today)
-                            subtitle = null
-                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(today)))) } }
-                            HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
+                            Titled(active, heading, pager, { p -> Format.month(months.plusMonths((p - Pages.MONTHS).toLong()), today) to null }) { scope.launch { pager.animateScrollToPage(Pages.of(Pages.MONTHS, ChronoUnit.MONTHS.between(months, YearMonth.from(today)))) } }
+                            HorizontalPager(pager, beyondViewportPageCount = beside, flingBehavior = turning(pager)) { page ->
                                 val ym = months.plusMonths((page - Pages.MONTHS).toLong())
                                 val grid = MonthLayout.weeks(ym, firstDay)
                                 val list = occurrences(graph, grid.first().first(), grid.last().last(), revision, settings.holidays)
@@ -301,28 +315,27 @@ fun App(graph: Graph) {
                             }
                         }
                         View.LIST -> {
-                            subtitle = null
                             ListScreen(
                                 months, anchorState, firstDay, look, revision to settings.holidays,
-                                read = { from, to -> graph.events.occurrences(from, to) },
+                                read = { from, to -> graph.events.occurrences(from, to).also { graph.eventsRead.value = true } },
                                 dayWithEvents = { day, back, limit -> graph.events.dayWithEvents(day, back = back, limit = limit) },
                                 monthEvents = { from, to -> occurrences(graph, from, to, revision, settings.holidays) },
                                 onEvent = ::open,
-                                onMonth = { title = Format.month(it, today) },
-                                onToday = { todayAction = it },
+                                onMonth = { if (active) heading.set(Format.month(it, today), null) },
+                                onToday = { if (active) heading.onToday = it },
                                 onDrop = ::drop,
                             )
                         }
                         View.WEEK -> {
                             val pager = rememberPagerState(initialPage = Pages.of(Pages.WEEKS, ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(anchor, firstDay)))) { 2 * Pages.WEEKS }
                             Follow(pager, anchorState) { p -> anchor = weeks.plusWeeks((p - Pages.WEEKS).toLong()).let { if (WeekStart.startOfWeek(today, firstDay) == it) today else it } }
-                            val start = weeks.plusWeeks((pager.currentPage - Pages.WEEKS).toLong())
-                            title = Format.month(YearMonth.from(start.plusDays(3)), today)
-                            subtitle = "week ${WeekStart.isoWeekOfRow(start)}"
-                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.of(Pages.WEEKS, ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(today, firstDay)))) } }
+                            Titled(active, heading, pager, { p ->
+                                val start = weeks.plusWeeks((p - Pages.WEEKS).toLong())
+                                Format.month(YearMonth.from(start.plusDays(3)), today) to "week ${WeekStart.isoWeekOfRow(start)}"
+                            }) { scope.launch { pager.animateScrollToPage(Pages.of(Pages.WEEKS, ChronoUnit.WEEKS.between(weeks, WeekStart.startOfWeek(today, firstDay)))) } }
                             // Opened at the day's start (08:00), as One Calendar.
                             val scroll = rememberDayStartScroll(with(density) { (hourHeight * settings.dayStart).roundToPx() })
-                            HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
+                            HorizontalPager(pager, beyondViewportPageCount = beside, flingBehavior = turning(pager)) { page ->
                                 val d0 = weeks.plusWeeks((page - Pages.WEEKS).toLong())
                                 val week = (0L until 7L).map { d0.plusDays(it) }
                                 TimeGridPage(week, occurrences(graph, week.first(), week.last(), revision, settings.holidays), look, now, ::open, { d, h -> add(d, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop, settings.eventMinutes, onRange = ::addRange)
@@ -331,10 +344,8 @@ fun App(graph: Graph) {
                         View.YEAR -> {
                             val pager = rememberPagerState(initialPage = Pages.of(Pages.YEARS, (anchor.year - today.year).toLong())) { 2 * Pages.YEARS }
                             Follow(pager, anchorState) { p -> anchor = (today.year + p - Pages.YEARS).let { y -> if (y == today.year) today else LocalDate.of(y, 1, 1) } }
-                            title = "${today.year + pager.currentPage - Pages.YEARS}"
-                            subtitle = null
-                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.YEARS) } }
-                            HorizontalPager(pager, beyondViewportPageCount = 0) { page ->
+                            Titled(active, heading, pager, { p -> "${today.year + p - Pages.YEARS}" to null }) { scope.launch { pager.animateScrollToPage(Pages.YEARS) } }
+                            HorizontalPager(pager, beyondViewportPageCount = 0, flingBehavior = turning(pager)) { page ->
                                 val y = today.year + page - Pages.YEARS
                                 val list = occurrences(graph, LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31), revision, settings.holidays)
                                 YearPage(y, firstDay, list, look) { d ->
@@ -346,13 +357,13 @@ fun App(graph: Graph) {
                         View.DAY -> {
                             val pager = rememberPagerState(initialPage = Pages.of(Pages.DAYS, ChronoUnit.DAYS.between(days, anchor))) { 2 * Pages.DAYS }
                             Follow(pager, anchorState) { p -> anchor = days.plusDays((p - Pages.DAYS).toLong()) }
-                            val shown = days.plusDays((pager.currentPage - Pages.DAYS).toLong())
-                            title = Format.dayTitle(shown, today)
-                            subtitle = Format.month(YearMonth.from(shown), today)
-                            todayAction = { scope.launch { pager.animateScrollToPage(Pages.of(Pages.DAYS, ChronoUnit.DAYS.between(days, today))) } }
+                            Titled(active, heading, pager, { p ->
+                                val shown = days.plusDays((p - Pages.DAYS).toLong())
+                                Format.dayTitle(shown, today) to Format.month(YearMonth.from(shown), today)
+                            }) { scope.launch { pager.animateScrollToPage(Pages.of(Pages.DAYS, ChronoUnit.DAYS.between(days, today))) } }
                             // Opened at the day's start (08:00), as One Calendar.
                             val scroll = rememberDayStartScroll(with(density) { (hourHeight * settings.dayStart).roundToPx() })
-                            HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
+                            HorizontalPager(pager, beyondViewportPageCount = beside, flingBehavior = turning(pager)) { page ->
                                 val d = days.plusDays((page - Pages.DAYS).toLong())
                                 TimeGridPage(listOf(d), occurrences(graph, d, d, revision, settings.holidays), look, now, ::open, { day, h -> add(day, h) }, scroll, hourHeight, settings.dayStart, allDayOpen, { allDayOpen = it }, ::drop, settings.eventMinutes, onRange = ::addRange)
                             }
@@ -383,14 +394,15 @@ fun App(graph: Graph) {
         }, onDismiss = { popup = null })
     }
 
-    if (stack.isNotEmpty()) Cover()
-    when (val top = stack.lastOrNull()) {
+    OpenScreens(stack, onBack = ::back) { top -> when (top) {
         is Screen.Edit -> {
             val state = top.state
             val occ = top.occ
             fun close() {
                 stack.removeAll { it is Screen.Edit }
             }
+            // Saving or deleting: the page is still there until that is done, and a second tap made a second event.
+            var busy by remember { mutableStateOf(false) }
             // A date of a series stays in its calendar unless the whole series is saved; the
             // event's own calendar is offered even when it can't take changes (to show it).
             val choices = if (top.locked) calendars.filter { it.id == state.calendarId } else writable
@@ -400,11 +412,13 @@ fun App(graph: Graph) {
                 .copy(onAlarm = occ?.takeIf { top.locked }?.let { o -> { a -> scope.launch { graph.wakes.keep(o, a) } } })
             EditorScreen(
                 state, occ == null, choices, look,
-                onCancel = { stack.removeAt(stack.lastIndex) },
+                onCancel = { back() },
                 onSave = {
                     val draft = state.draft()
                     fun save(s: Scope) {
                         asking = null
+                        if (busy) return
+                        busy = true
                         scope.launch {
                             if (occ == null) graph.events.create(state.calendarId, draft)
                             else {
@@ -428,6 +442,8 @@ fun App(graph: Graph) {
                     {
                         fun delete(s: Scope) {
                             asking = null
+                            if (busy) return
+                            busy = true
                             scope.launch {
                                 undo = graph.events.delete(o, s)?.let { "Deleted" to it }
                                 close()
@@ -469,9 +485,9 @@ fun App(graph: Graph) {
                 delay(200)
                 value = graph.events.search(query, past)
             }
-            SearchScreen(query, { query = it }, past, { past = it }, results, look, onBack = { stack.removeAt(stack.lastIndex) }, onEvent = ::open)
+            SearchScreen(query, { query = it }, past, { past = it }, results, look, onBack = { back() }, onEvent = ::open)
         }
-        Screen.Options -> OptionsList(onPage = { stack += Screen.Option(it) }, onBack = { stack.removeAt(stack.lastIndex) })
+        Screen.Options -> OptionsList(onPage = { stack += Screen.Option(it) }, onBack = { back() })
         is Screen.Option -> OptionPageScreen(
             top.page, settings, calendars, hasClock = graph.wakes.there,
             onChange = { change ->
@@ -483,7 +499,7 @@ fun App(graph: Graph) {
                 graph.refreshWidgets()
             },
             onColor = { id, color -> scope.launch { graph.events.setColor(id, color, graph.settings) } },
-            onBack = { stack.removeAt(stack.lastIndex) },
+            onBack = { back() },
         )
         Screen.Accounts -> {
             var connecting by remember { mutableStateOf(false) }
@@ -500,7 +516,7 @@ fun App(graph: Graph) {
             val account = AccountView(graph.account.address, graph.account.user, graph.account.connected, status, calendars.count { it.group == EventRepository.SERVER_GROUP })
             AccountsScreen(
                 account, problems, look, connecting, error,
-                onBack = { stack.removeAt(stack.lastIndex) },
+                onBack = { back() },
                 onConnect = { a, u, p ->
                     connecting = true
                     error = null
@@ -557,8 +573,7 @@ fun App(graph: Graph) {
                 }, onDismiss = { signingOut = null })
             }
         }
-        null -> Unit
-    }
+    } }
 
     asking?.let { (what, go) -> ScopeDialog(what, { go(Scope.THIS) }, { go(Scope.FOLLOWING) }, { go(Scope.ALL) }, { asking = null }) }
     dropping?.let { d -> DropDialog(d, look, { moveDrop(d) }, { series -> copyDrop(d, series) }, { dropping = null }) }
@@ -680,6 +695,9 @@ private fun Follow(pager: PagerState, anchor: Anchor, onPage: (Int) -> Unit) {
 /** The events from [from] to [to], read again when anything changes; the last ones stay until then. */
 @Composable
 fun occurrences(graph: Graph, from: LocalDate, to: LocalDate, revision: Long, holidays: Set<String>): List<Occurrence> {
-    val state = produceState(emptyList<Occurrence>(), from, to, revision, holidays) { value = graph.events.occurrences(from, to) }
+    val state = produceState(remember { graph.events.ready(from, to) }.orEmpty(), from, to, revision, holidays) {
+        value = graph.events.occurrences(from, to)
+        graph.eventsRead.value = true
+    }
     return state.value
 }

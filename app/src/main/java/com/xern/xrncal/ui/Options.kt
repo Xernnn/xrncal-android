@@ -283,8 +283,10 @@ private fun ViewOptions(s: Settings, onChange: ((Settings) -> Settings) -> Unit)
 @Composable
 private fun AppointmentOptions(s: Settings, calendars: List<CalendarInfo>, onChange: ((Settings) -> Settings) -> Unit) {
     Section("Default calendar")
-    val writable = calendars.filter { !it.readOnly }
-    Choose("Calendar", writable.firstOrNull { it.id == s.defaultCalendar }?.name ?: writable.firstOrNull()?.name ?: "None", writable.map { it.name }) { i -> onChange { it.copy(defaultCalendar = writable[i].id) } }
+    val writable = writableOf(calendars)
+    // The one a new event really goes in, chosen or not: this said the first of the list, the phone's before the server's.
+    val used = defaultCalendarOf(writable, s.defaultCalendar)
+    Choose("Calendar", writable.firstOrNull { it.id == used }?.name ?: "None", writable.map { it.name }) { i -> onChange { it.copy(defaultCalendar = writable[i].id) } }
     Section("Defaults")
     Choose("Default appointment length", lengthLabel(s.eventMinutes), EventLength.OPTIONS.map(::lengthLabel)) { i -> onChange { it.copy(eventMinutes = EventLength.OPTIONS[i]) } }
     Toggle("Suggestions", s.suggestions) { on -> onChange { it.copy(suggestions = on) } }

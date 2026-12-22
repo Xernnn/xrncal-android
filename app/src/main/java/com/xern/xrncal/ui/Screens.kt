@@ -299,7 +299,8 @@ fun Choose(label: String, value: String, options: List<String>, onPick: (Int) ->
         }
         PopupMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, o ->
-                DropdownMenuItem(text = { Text(o, style = type(15)) }, onClick = {
+                val on = o == value
+                DropdownMenuItem(text = { Text(o, style = type(15, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) ink.accent else ink.text)) }, onClick = {
                     open = false
                     onPick(i)
                 })
