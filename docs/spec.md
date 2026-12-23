@@ -761,7 +761,9 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
 
 **New event**, **Search** and **Today** (`res/xml/shortcuts.xml`, the launcher's own menu). New event
 opens the editor as the top bar's "+" does, on today, in the default calendar, once the calendars are
-read; a new event already being written stays. Today shows today in the view there is. A widget's
+read; a new event being written, or an event with unsaved changes, stays open instead. Search and
+Today ask "Discard changes?" first when there are any. The shortcuts go through `ShortcutActivity`,
+in a task of its own, since Android clears the task a shortcut starts. Today shows today in the view there is. A widget's
 taps and these are held until the calendar's first frame, so one that starts the app isn't lost.
 
 ### 13. Notifications

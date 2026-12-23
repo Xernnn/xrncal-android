@@ -92,6 +92,10 @@ class MainActivity : ComponentActivity() {
         /** From the icon's shortcuts: which of [Graph.Ask]. */
         const val ASK = "ask"
 
+        /** The calendar, asked for [ask] ([Graph.Ask]'s name) over whatever it has open. */
+        fun asking(context: android.content.Context, ask: String): Intent =
+            Intent(context, MainActivity::class.java).putExtra(ASK, ask).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
         /** On a time link: the iCalendar UID of the event to open on that day (xrnhub's search). */
         const val UID = "uid"
     }

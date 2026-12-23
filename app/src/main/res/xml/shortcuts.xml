@@ -8,7 +8,7 @@
         android:shortcutShortLabel="@string/shortcut_new">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetClass="com.xern.xrncal.MainActivity"
+            android:targetClass="com.xern.xrncal.ShortcutActivity"
             android:targetPackage="com.xern.xrncal">
             <extra android:name="ask" android:value="new" />
         </intent>
@@ -20,7 +20,7 @@
         android:shortcutShortLabel="@string/shortcut_search">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetClass="com.xern.xrncal.MainActivity"
+            android:targetClass="com.xern.xrncal.ShortcutActivity"
             android:targetPackage="com.xern.xrncal">
             <extra android:name="ask" android:value="search" />
         </intent>
@@ -32,7 +32,7 @@
         android:shortcutShortLabel="@string/shortcut_today">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetClass="com.xern.xrncal.MainActivity"
+            android:targetClass="com.xern.xrncal.ShortcutActivity"
             android:targetPackage="com.xern.xrncal">
             <extra android:name="ask" android:value="today" />
         </intent>

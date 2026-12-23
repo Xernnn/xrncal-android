@@ -238,23 +238,34 @@ fun App(graph: Graph) {
         }
     }
 
-    // The icon's shortcuts, over anything open. A new event waits for the calendars, which a start
-    // of the app hasn't read yet; one being written stays as it is. The time is the tap's: this
+    // The icon's shortcuts and the agenda's "+", over anything open but an event with unsaved
+    // changes: New event stays on it, Search and Today ask first. A new event waits for the calendars, which a start
+    // of the app hasn't read yet. The time is the tap's: this
     // screen's own can be from before the phone slept.
     val addAt by rememberUpdatedState<((java.time.Instant) -> Unit)?>(if (defaultCalendar() == null) null else { at -> add(at.atZone(zone).toLocalDate(), at = at) })
+    // Search or Today, waiting for a word on the changes it would throw away.
+    var leaving by remember { mutableStateOf<Pair<Graph.Ask, java.time.Instant>?>(null) }
+    suspend fun answer(ask: Graph.Ask, at: java.time.Instant) {
+        leaving = null
+        stack.clear()
+        popup = null
+        asking = null
+        dropping = null
+        drawer.close()
+        when (ask) {
+            Graph.Ask.NEW -> snapshotFlow { addAt }.filterNotNull().first()(at)
+            Graph.Ask.SEARCH -> stack += Screen.Search
+            Graph.Ask.TODAY -> anchorState.jump(at.atZone(graph.settings.value.zoneId()).toLocalDate())
+        }
+    }
     LaunchedEffect(Unit) {
         graph.asked.collect { (ask, at) ->
             val top = stack.lastOrNull()
-            if (ask == Graph.Ask.NEW && top is Screen.Edit && top.occ == null) return@collect
-            stack.clear()
-            popup = null
-            asking = null
-            dropping = null
-            drawer.close()
-            when (ask) {
-                Graph.Ask.NEW -> snapshotFlow { addAt }.filterNotNull().first()(at)
-                Graph.Ask.SEARCH -> stack += Screen.Search
-                Graph.Ask.TODAY -> anchorState.jump(at.atZone(graph.settings.value.zoneId()).toLocalDate())
+            val unsaved = stack.any { it is Screen.Edit && !it.locked && it.state.changed() }
+            when {
+                ask == Graph.Ask.NEW && (unsaved || top is Screen.Edit && top.occ == null) -> leaving = null
+                unsaved -> leaving = ask to at
+                else -> answer(ask, at)
             }
         }
     }
@@ -605,6 +616,12 @@ fun App(graph: Graph) {
     } }
 
     asking?.let { (what, go) -> ScopeDialog(what, { go(Scope.THIS) }, { go(Scope.FOLLOWING) }, { go(Scope.ALL) }, { asking = null }) }
+    leaving?.let { (ask, at) ->
+        PopupSheet({ leaving = null }) {
+            PopupHeader("Discard changes?")
+            PopupButtons({ leaving = null }, "Discard", { scope.launch { answer(ask, at) } }, danger = true)
+        }
+    }
     dropping?.let { d -> DropDialog(d, look, { moveDrop(d) }, { series -> copyDrop(d, series) }, { dropping = null }) }
 
     // "Deleted", "Moved" or "Changed" with Undo for a few seconds, as the laptop does.

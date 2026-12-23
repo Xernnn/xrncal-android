@@ -186,7 +186,11 @@ class ManifestTest {
         fun all(tag: String) = file.getElementsByTagName(tag).let { n -> (0 until n.length).map { n.item(it) as org.w3c.dom.Element } }
         assertEquals(Graph.Ask.entries.map { it.extra }, all("extra").map { it.getAttributeNS(ANDROID, "value") })
         assertEquals(setOf(MainActivity.ASK), all("extra").map { it.getAttributeNS(ANDROID, "name") }.toSet())
-        assertEquals(setOf(BuildConfig.APPLICATION_ID to MainActivity::class.java.name), all("intent").map { it.getAttributeNS(ANDROID, "targetPackage") to it.getAttributeNS(ANDROID, "targetClass") }.toSet())
+        assertEquals(setOf(BuildConfig.APPLICATION_ID to ShortcutActivity::class.java.name), all("intent").map { it.getAttributeNS(ANDROID, "targetPackage") to it.getAttributeNS(ANDROID, "targetClass") }.toSet())
+        // Android clears the task a shortcut starts: it must not be the calendar's.
+        val way = activity(".ShortcutActivity")
+        assertTrue(way.hasAttributeNS(ANDROID, "taskAffinity") && way.getAttributeNS(ANDROID, "taskAffinity").isEmpty())
+        assertEquals(listOf("false", "true", "@android:style/Theme.NoDisplay"), listOf("exported", "excludeFromRecents", "theme").map { way.getAttributeNS(ANDROID, it) })
     }
 
     @Test

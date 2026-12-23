@@ -163,7 +163,7 @@ object Widgets {
 
     /** The agenda's "+": the editor on a new event, as the icon's own "New event" opens it. */
     private fun newEvent(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 5, Intent(context, MainActivity::class.java).putExtra(MainActivity.ASK, com.xern.xrncal.Graph.Ask.NEW.extra).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        context, 5, MainActivity.asking(context, com.xern.xrncal.Graph.Ask.NEW.extra),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
