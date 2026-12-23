@@ -60,6 +60,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The icon held down: New event, Search, Today. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <!-- "Open the calendar at this time" (content://com.android.calendar/time/<millis>, as a
                  clock widget sends it): the Day view on that date. Android gives the link the
                  calendar provider's type, time/epoch; without that provider it comes untyped. -->

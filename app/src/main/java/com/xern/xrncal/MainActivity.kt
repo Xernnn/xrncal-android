@@ -48,8 +48,14 @@ class MainActivity : ComponentActivity() {
      * A reminder's notification was tapped: its event. Or another app's time link
      * (`content://com.android.calendar/time/<millis>`): the Day view on its date, and the event
      * its [UID] extra names over it. A widget, wherever it was tapped: the Week view ([WEEK]).
+     * Held down, the app's icon offers a new event, Search and Today ([ASK]).
      */
     private fun opened(intent: Intent?) {
+        if (intent?.hasExtra(ASK) == true) {
+            // Not again when the app is only brought back from the recent apps.
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) graph.ask(intent.getStringExtra(ASK))
+            return
+        }
         if (intent?.hasExtra(WEEK) == true) {
             graph.openWeek(intent.getLongExtra(WEEK, THIS_WEEK).takeIf { it != THIS_WEEK }?.let(java.time.LocalDate::ofEpochDay))
             return
@@ -82,6 +88,9 @@ class MainActivity : ComponentActivity() {
         /** From a widget: the Week view on the week of this day (an epoch day), or [THIS_WEEK]. */
         const val WEEK = "week"
         const val THIS_WEEK = Long.MIN_VALUE
+
+        /** From the icon's shortcuts: which of [Graph.Ask]. */
+        const val ASK = "ask"
 
         /** On a time link: the iCalendar UID of the event to open on that day (xrnhub's search). */
         const val UID = "uid"

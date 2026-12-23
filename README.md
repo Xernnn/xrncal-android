@@ -58,6 +58,7 @@ Calendar's layouts it copies.
 - **Widgets**: an agenda of the next 7, 14 or 30 days with their events as chips of their
   calendar's colour;
   a month and the date icon.
+- **The app's icon**, held down: New event, Search and Today.
 - **Holiday calendars**: Vietnam's public and lunar holidays and a few international days,
   worked out on the phone.
 - **Search** with One Calendar's Future and Past tabs, accents ignored; **Options** laid out as

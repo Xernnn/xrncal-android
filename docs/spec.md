@@ -755,6 +755,13 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
   agenda's days ahead (7, 14 or 30), and which calendars show. Widgets are drawn again after every sync and change, and at midnight; the
   agenda also when an event on it ends.
 
+### 12a. The app's icon, held down
+
+**New event**, **Search** and **Today** (`res/xml/shortcuts.xml`, the launcher's own menu). New event
+opens the editor as the top bar's "+" does, on today, in the default calendar, once the calendars are
+read; a new event already being written stays. Today shows today in the view there is. A widget's
+taps and these are held until the calendar's first frame, so one that starts the app isn't lost.
+
 ### 13. Notifications
 
 A reminder's notification has **Join** (only with a meeting link), **Open** and **Snooze** (5, 10, 15, 30 minutes or an hour, as the
