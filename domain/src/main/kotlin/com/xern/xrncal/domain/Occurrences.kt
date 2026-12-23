@@ -122,7 +122,8 @@ object Occurrences {
                 // and following" elsewhere, or by a rule changed without it) belongs to no date of
                 // it, and the laptop doesn't show one either.
                 if (master != null && master.isSeries && !master.cancelled && !hasDate(master, rid, res.zones)) continue
-                out += occ
+                // The laptop writes a series' link on the series alone.
+                out += if (occ.link == null) occ.copy(link = master?.link) else occ
             }
             if (master == null || master.cancelled) continue
             if (!master.isSeries) {
@@ -268,7 +269,7 @@ object Occurrences {
             resourceId = resourceId, calendarId = calendarId, uid = v.uid, recurrenceId = rid,
             title = v.title, location = v.location, notes = v.notes, allDay = allDay,
             start = s, end = e, firstDay = firstDay, lastDay = maxOf(firstDay, lastDay),
-            recurring = recurring, exception = exception, reminders = v.reminders, color = v.color, alarm = v.alarm,
+            recurring = recurring, exception = exception, reminders = v.reminders, color = v.color, alarm = v.alarm, link = v.link,
         )
     }
 

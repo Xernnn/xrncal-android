@@ -60,6 +60,9 @@ class EventView(val component: Component, val zones: Zones) {
     /** RFC 7986 COLOR, when it is a hex colour this app can draw (CSS names from other clients are left). */
     val color: Int? get() = component.prop("COLOR")?.value?.let(::hexColor)
 
+    /** Its meeting link, when it is a web address. */
+    val link: String? get() = MeetingLink.read(component.prop("URL")?.value)
+
     /** The zone a timed start is read in; UTC for `...Z`, the phone's for a floating time. */
     val rules: ZoneRules = when {
         start == null || start.isDate -> zones.floating.rules
@@ -148,6 +151,8 @@ data class Occurrence(
     val reminders: List<EventReminder>?,
     val color: Int? = null,
     val alarm: EventAlarm? = null,
+    /** Its meeting link, a web address ([MeetingLink]); a changed date without one has its series'. */
+    val link: String? = null,
 ) {
     val key: String get() = "$resourceId|${recurrenceId?.let { it.value() + (it.tzid ?: "") } ?: ""}"
     val multiDay: Boolean get() = lastDay.isAfter(firstDay)

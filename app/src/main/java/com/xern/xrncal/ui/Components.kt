@@ -174,6 +174,17 @@ fun openMap(context: Context, location: String) {
     }
 }
 
+/** What opens [link], an event's meeting link (a web address, [com.xern.xrncal.domain.MeetingLink]): the browser, or the meeting's own app. */
+fun linkIntent(link: String): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+fun openLink(context: Context, link: String) {
+    try {
+        context.startActivity(linkIntent(link))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No browser", Toast.LENGTH_SHORT).show()
+    }
+}
+
 /** A timed event running across days, as the part of it on [day]: `18:00 – 00:00`, `00:00 – 07:00`. */
 fun segmentLabel(o: Occurrence, day: LocalDate, look: Look): String {
     val s = o.start.atZone(look.zone)

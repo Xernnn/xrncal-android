@@ -201,8 +201,8 @@ object ReminderNotes {
     fun tag(o: com.xern.xrncal.domain.Occurrence) = o.resourceId + "|" + o.start.toEpochMilli()
 
     /**
-     * A reminder's notification: the title, the time and the place, with Open and Snooze (by
-     * Options' snooze length). With "Notification data sensitive" on, the lock screen shows only
+     * A reminder's notification: the title, the time and the place, with Join when the event has a
+     * meeting link, Open and Snooze (by Options' snooze length), as on the laptop's card. With "Notification data sensitive" on, the lock screen shows only
      * that a reminder is there.
      */
     fun show(context: Context, ring: Ring, h24: Boolean, snoozeMinutes: Int = 10, sensitive: Boolean = false, calendarName: String? = null) {
@@ -237,6 +237,11 @@ object ReminderNotes {
             .setCategory(Notification.CATEGORY_EVENT)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .apply {
+                val link = o.link ?: return@apply
+                val join = PendingIntent.getActivity(context, ring.key.hashCode(), com.xern.xrncal.ui.linkIntent(link), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                addAction(Notification.Action.Builder(null, "Join", join).build())
+            }
             .addAction(Notification.Action.Builder(null, "Open", open).build())
             .addAction(Notification.Action.Builder(null, "Snooze " + com.xern.xrncal.domain.Reminders.choiceLabel(snoozeMinutes), snooze).build())
             .apply {
