@@ -39,13 +39,13 @@ object TemplateSync {
     private val REMINDER = Regex("(-?[0-9]{1,7})(e?)")
 
     // Each UTF-16 unit by itself, as the laptop does: an emoji is two.
-    private fun escape(text: String) = buildString {
+    internal fun escape(text: String) = buildString {
         for (c in text) {
             if (c.code in 0x20..0x7e && !SPECIAL.matches(c.toString())) append(c) else append("\\u").append(c.code.toString(16).padStart(4, '0'))
         }
     }
 
-    private fun unescape(text: String) = ESCAPED.replace(text) { it.groupValues[1].toInt(16).toChar().toString() }
+    internal fun unescape(text: String) = ESCAPED.replace(text) { it.groupValues[1].toInt(16).toChar().toString() }
 
     /** The scheme and host of the account's server, as its calendars' ids begin. */
     fun origin(home: String): String = home.substringBefore("://") + "://" + home.substringAfter("://").substringBefore('/')
