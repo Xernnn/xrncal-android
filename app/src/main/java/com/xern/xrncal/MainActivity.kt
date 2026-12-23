@@ -23,6 +23,7 @@ import com.xern.xrncal.ui.LocalBackdrop
 import com.xern.xrncal.ui.Wallpapers
 import com.xern.xrncal.ui.XrnTheme
 import com.xern.xrncal.ui.rememberWallpaper
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as XrnCalApp).graph
@@ -58,7 +59,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         val id = intent?.getStringExtra(OPEN) ?: return
-        graph.open(id, intent.getLongExtra(START, -1).takeIf { it >= 0 })
+        val start = intent.getLongExtra(START, -1).takeIf { it >= 0 }
+        // Opened from its reminder: dealt with, on the laptop too.
+        if (start != null && intent.getBooleanExtra(REMINDER, false)) graph.scope.launch { graph.dismissed(id, start) }
+        graph.open(id, start)
     }
 
     override fun onResume() {
@@ -71,6 +75,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val OPEN = "open"
         const val START = "start"
+
+        /** With [OPEN]: from the reminder's own notification. */
+        const val REMINDER = "reminder"
 
         /** From a widget: the Week view on the week of this day (an epoch day), or [THIS_WEEK]. */
         const val WEEK = "week"

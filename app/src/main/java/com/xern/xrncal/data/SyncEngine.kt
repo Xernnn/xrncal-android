@@ -48,6 +48,7 @@ class SyncEngine(
     private val account: Account,
     private val io: CoroutineContext = Dispatchers.IO,
     private val templates: TemplateStore? = null,
+    private val dismissals: DismissalStore? = null,
     private val client: (Account) -> CalDav = { OkCalDav(it.address, it.user, it.password) },
 ) {
     private val mutex = Mutex()
@@ -55,6 +56,11 @@ class SyncEngine(
     /** The home that won't keep templates, asked once a run; and what one was last sent. */
     private var templatesRefused: String? = null
     private var templatesSent: String? = null
+
+    /** The same for the dismissed reminders, which [shareDismissals] sends too, one at a time. */
+    @Volatile private var dismissalsRefused: String? = null
+    @Volatile private var dismissalsSent: String? = null
+    private val sharing = Mutex()
 
     /**
      * Signs in: finds the calendar home from the address and lists its calendars, keeping both.
@@ -91,6 +97,7 @@ class SyncEngine(
         val there = dav.listing(home)
         val listed = there.calendars
         updateCalendars(listed)
+        val _ = exchangeDismissals(dav, home, there.dismissals)
         syncTemplates(dav, home, there.templates)
         var report = SyncReport(calendars = listed.size)
         for (d in listed) {
@@ -128,6 +135,45 @@ class SyncEngine(
                 else -> templatesRefused = home
             }
         } catch (_: DavFailure) {
+        }
+    }
+
+    /**
+     * The dismissed reminders here and on the server brought together (DismissalSync); false when
+     * they couldn't be sent. As with the templates, that is left for the next sync and never fails
+     * this one.
+     */
+    private fun exchangeDismissals(dav: CalDav, home: String, onServer: String?): Boolean {
+        val wanted = dismissals?.merge(onServer) ?: return true
+        // It said yes and then had nothing: it doesn't keep them.
+        if (dismissalsRefused == home || (onServer == null && wanted == dismissalsSent)) return true
+        return try {
+            when (dav.setDismissals(home, wanted)) {
+                in 200..299 -> dismissalsSent = wanted
+                429 -> return false
+                else -> dismissalsRefused = home
+            }
+            true
+        } catch (_: DavFailure) {
+            false
+        }
+    }
+
+    /**
+     * The dismissed reminders alone, now, without the calendars: one property read, and written when
+     * the server lacks one. It doesn't wait for a sync that is running, which a dead connection can
+     * hold for a minute. False when the server couldn't be reached.
+     */
+    suspend fun shareDismissals(): Boolean = withContext(io) {
+        val home = account.home
+        if (!account.connected || home == null || dismissalsRefused == home) return@withContext true
+        sharing.withLock {
+            try {
+                val dav = client(account)
+                exchangeDismissals(dav, home, dav.dismissals(home))
+            } catch (_: DavFailure) {
+                false
+            }
         }
     }
 

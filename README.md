@@ -48,7 +48,9 @@ Calendar's layouts it copies.
 - **Reminders** as notifications at their minute (exact alarms) with Open and Snooze, set again
   after every sync and after a reboot, each calendar on a **notification channel** of its own, so
   Android's settings can make one ring through and keep another silent. As in One Calendar, an
-  event rings only for its own reminders; the defaults fill in new events.
+  event rings only for its own reminders; the defaults fill in new events. One swiped away or
+  opened here is gone from the laptop app too, and one dismissed there from the phone; the event's
+  later reminders still ring.
 - **Alarms** for timed events, which ring in the owner's clock app on the phone, the watch or both,
   and one suggested the evening before for a morning that has none (`docs/spec.md`, "Alarms"; hidden
   in builds signed with another key).

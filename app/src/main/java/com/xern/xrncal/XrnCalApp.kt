@@ -6,6 +6,7 @@ import com.xern.xrncal.data.Account
 import com.xern.xrncal.data.AlarmScheduler
 import com.xern.xrncal.data.CalDav
 import com.xern.xrncal.data.CalendarDatabase
+import com.xern.xrncal.data.CalendarEntity
 import com.xern.xrncal.data.CalendarStore
 import com.xern.xrncal.data.DavFailure
 import com.xern.xrncal.data.EventRepository
@@ -17,7 +18,9 @@ import com.xern.xrncal.data.Ring
 import com.xern.xrncal.data.RoomCalendarStore
 import com.xern.xrncal.data.RungLog
 import com.xern.xrncal.data.SettingsStore
+import com.xern.xrncal.data.Shade
 import com.xern.xrncal.data.SyncEngine
+import com.xern.xrncal.domain.DismissalSync
 import com.xern.xrncal.domain.TimeLink
 import com.xern.xrncal.work.AndroidAlarmScheduler
 import com.xern.xrncal.work.PrefsRungLog
@@ -30,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,6 +111,13 @@ class Graph(
     withdrawWake: (key: String) -> Unit = {},
     /** The event templates, shared with the laptop by the sync. */
     val templates: com.xern.xrncal.data.TemplateStore = com.xern.xrncal.data.TemplateStore(),
+    /** The reminders dismissed here and on the laptop, those showing here, and the alarm that asks after them. */
+    private val dismissals: com.xern.xrncal.data.DismissalStore = com.xern.xrncal.data.DismissalStore(clock = { clock().toEpochMilli() }),
+    private val shade: Shade = com.xern.xrncal.data.NoShade,
+    private val checks: AlarmScheduler = object : AlarmScheduler {
+        override fun set(at: Long) = Unit
+        override fun cancel() = Unit
+    },
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _status = MutableStateFlow(SyncStatus(lastSync = account.lastSync, error = account.lastError))
@@ -115,9 +126,11 @@ class Graph(
     /** Whether a view has read its events since the process started: the app is then open (App). */
     val eventsRead = MutableStateFlow(false)
 
-    val engine = SyncEngine(store, account, client = client, templates = templates)
+    val engine = SyncEngine(store, account, client = client, templates = templates, dismissals = dismissals)
     val events = EventRepository(store, { settings.value }, zone, clock, changed = { changedHere() })
-    val reminders = ReminderPlanner(events, { settings.value }, rungLog, alarms, zone, clock, snoozes)
+    val reminders = ReminderPlanner(events, { settings.value }, rungLog, alarms, zone, clock, snoozes, dismissals) {
+        store.calendars().filter { it.account == CalendarEntity.CALDAV }.map { it.id }.toSet()
+    }
     /** The events' alarms, which ring in the clock app. */
     val wakes = com.xern.xrncal.data.WakePlanner(events, { settings.value }, clockApp, wakeLog, evening, suggestWake, withdrawWake, zone, clock)
     val feeds = com.xern.xrncal.data.Subscriptions(store, zone, clock, feedClient)
@@ -164,8 +177,9 @@ class Graph(
     /** A widget was tapped: the Week view on [day]'s week, or this week's with none. */
     fun openWeek(day: LocalDate?) = weeks.ask(day ?: clock().atZone(settings.value.zoneId()).toLocalDate())
 
-    /** The events, the clock or the settings may have changed: the next reminder's alarm, then the clock app's. */
+    /** The events, the clock, the settings or the dismissals may have changed: the next reminder's alarm, then the clock app's. */
     suspend fun replan() {
+        withdrawDismissed()
         val _ = reminders.rearm()
         wakes.push()
     }
@@ -274,8 +288,53 @@ class Graph(
         // The server's calendars only: a subscription's download isn't worth a late reminder.
         val sync = scope.launch { syncNow(withFeeds = false) }
         withTimeoutOrNull(waitMs) { sync.join() }
-        reminders.ringing().forEach(show)
+        val rings = reminders.ringing()
+        rings.forEach(show)
+        if (rings.any { it.shared }) checkLater(clock().toEpochMilli())
         replan()
+    }
+
+    /** The notifications of reminders dismissed on the laptop, gone here. */
+    private fun withdrawDismissed() {
+        for (s in shade.showing()) if ((dismissals.at(s.uid, s.start) ?: continue) >= s.since) shade.withdraw(s.tag)
+    }
+
+    /**
+     * A reminder was swiped away or opened from its notification: the date of [resourceId] starting
+     * at [start] is dealt with, and the server hears of it now. False when it couldn't be told in
+     * [waitMs]; the next sync does it then.
+     */
+    suspend fun dismissed(resourceId: String, start: Long, waitMs: Long = SHARE_WAIT_MS): Boolean {
+        val o = events.find(resourceId, start) ?: return true
+        // Moved or gone since it rang: it rings again at its new time.
+        if (o.start.toEpochMilli() != start || o.uid.isEmpty() || store.calendar(o.calendarId)?.account != CalendarEntity.CALDAV) return true
+        dismissals.add(o.uid, DismissalSync.start(o.start, o.allDay, o.firstDay))
+        return share(waitMs)
+    }
+
+    /**
+     * Some minutes after a reminder was shown: withdrawn if the laptop has dismissed it. Asked a few
+     * times ([Shade.nextCheck]) while one shows, then no more.
+     */
+    suspend fun checkBack(waitMs: Long = SHARE_WAIT_MS) {
+        if (shade.showing().isEmpty()) return
+        val _ = share(waitMs)
+        checkLater()
+    }
+
+    /** The next check for what is showing, one shown at [justShown] included, which Android may not list yet. */
+    private fun checkLater(justShown: Long? = null) {
+        val next = Shade.nextCheck(shade.showing().map { it.shownAt } + listOfNotNull(justShown), clock().toEpochMilli())
+        if (next == null || !account.connected) checks.cancel() else checks.set(next)
+    }
+
+    /**
+     * The dismissals to and from the server, then what they settle here (a snooze, a notification).
+     * Waited for as [ring] waits for its sync: it goes on by itself after [waitMs].
+     */
+    private suspend fun share(waitMs: Long): Boolean {
+        val sharing = scope.async { engine.shareDismissals().also { replan() } }
+        return withTimeoutOrNull(waitMs) { sharing.await() } ?: false
     }
 
     /** Signs in: finds the calendars at [address]; returns what went wrong, or null. */
@@ -378,6 +437,9 @@ class Graph(
         /** How long a reminder waits for the sync before it rings. */
         const val RING_WAIT_MS = 5_000L
 
+        /** How long a broadcast waits for the dismissals to be shared: Android gives it about ten seconds. */
+        const val SHARE_WAIT_MS = 8_000L
+
         fun android(context: Context): Graph {
             // Looked at before Room makes it: there, the app was used on this phone before.
             val installedBefore = context.getDatabasePath("calendar.db").exists()
@@ -403,6 +465,9 @@ class Graph(
                 refreshWidgets = { com.xern.xrncal.work.Widgets.refresh(context) },
                 keepChannels = { com.xern.xrncal.work.ReminderNotes.keepChannels(context, it) },
                 templates = com.xern.xrncal.data.TemplateStore(context.getSharedPreferences("templates", Context.MODE_PRIVATE)),
+                dismissals = com.xern.xrncal.data.DismissalStore(context.getSharedPreferences("reminders", Context.MODE_PRIVATE)),
+                shade = com.xern.xrncal.work.ReminderNotes.AndroidShade(context),
+                checks = AndroidAlarmScheduler(context, com.xern.xrncal.work.ReminderNotes.CHECK, exactly = false),
             )
         }
     }
