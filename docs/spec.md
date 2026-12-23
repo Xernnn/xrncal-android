@@ -249,7 +249,8 @@ it, under one mutex.
    deleted, with when. The phone merges them into its own, the later one winning, and writes the
    list back with PROPPATCH when the server's differs; the format and the rules are in
    `TemplateSync.kt`. A server that refuses the property leaves the templates on the phone, and
-   nothing about them fails a sync.
+   nothing about them fails a sync. The **dismissed reminders** come the same way, in a property of
+   their own, `dismissed-reminders` (Reminders, "Dismissed on one, gone on both").
 3. **Push** each calendar's changes first: a new resource is PUT to `<calendar>/<name>.ics` with
    `If-None-Match: *`, a changed one with `If-Match: <etag>`, a deleted one is DELETEd with
    `If-Match`. A 412 on a PUT first reads the server's copy: when it reads the same as what is
@@ -332,6 +333,19 @@ set. A notification shows the title, the time and the place; tapping it opens th
 its Open and Snooze actions do what they say (phase 2). The tap opens the event also when the app
 was closed, as does an agenda widget's event: the request waits until the calendar collects it,
 and is handled once (0.3.1 dropped one made before the calendar's first frame).
+
+**Dismissed on one, gone on both.** The laptop app rings for the server's calendars too, so the two
+share what was dismissed: one line a date of an event, its UID, its start now (the day, for an
+all-day one) and when it was dismissed, the later one winning, kept three days past both
+(`DismissalSync.kt`). A dismissal settles the reminders of its date due by then and none due later,
+and ends a snooze set before it, here too; an event moved has another start and rings again.
+Swiping a reminder's notification away or opening the event from it dismisses it; Snooze doesn't.
+It is sent at once by itself (one property read and written, no calendar), or by the sync booked
+for when there is a network. The laptop's come in with every sync, the one before a reminder rings
+included, and take down their notification; while one shows, the property alone is read again
+about 2, 5 and 15 minutes after it rang. Snoozes, the phone's own calendar and the subscriptions
+stay on the phone.
+
 Permissions: `USE_EXACT_ALARM` (Android 13+), `SCHEDULE_EXACT_ALARM` (Android 12),
 `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `INTERNET`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`
 (Options' Battery row); `ManifestTest` checks each.
@@ -397,7 +411,7 @@ or without xrnclk on the phone, none of what follows shows.
   nothing, a "This and following" split read back by a second phone. `ManifestTest`. Reminder
   planning. Against stand-in servers: what a calendar list may remove (`CalendarListingTest`),
   changes made while a sync sends (`SyncWhileEditingTest`), a reminder while the server hangs
-  (`ReminderRingTest`). Subscriptions against a stand-in feed server (`SubscriptionsTest`), the
+  (`ReminderRingTest`), reminders dismissed here and on the laptop (`DismissalsTest`). Subscriptions against a stand-in feed server (`SubscriptionsTest`), the
   links and feeds themselves in `domain/` (`FeedsTest`), schema 2 opened by schema 3
   (`DatabaseMigrationTest`), the channels per calendar (`ReminderChannelsTest`), the dot
   (`PendingMarkTest`), the text shared (`ShareTextTest`) and the month picker (`JumpTest`).

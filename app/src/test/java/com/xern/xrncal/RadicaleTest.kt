@@ -154,7 +154,8 @@ class RadicaleTest {
             password = this@RadicaleTest.password
         }
         val templates = com.xern.xrncal.data.TemplateStore()
-        val engine = SyncEngine(store, account, Dispatchers.IO, templates = templates)
+        val dismissals = com.xern.xrncal.data.DismissalStore()
+        val engine = SyncEngine(store, account, Dispatchers.IO, templates = templates, dismissals = dismissals)
         val events = EventRepository(store, { Settings() }, { zone }, { now })
 
         fun sync() = runBlocking { engine.sync() }
@@ -456,6 +457,30 @@ class RadicaleTest {
         other.sync()
         phone.sync()
         assertEquals(setOf("Swim", "Read"), phone.templates.value.map { it.title }.toSet())
+    }
+
+    @Test
+    fun dismissedRemindersAreSharedBesideTheTemplates() {
+        val phone = Phone()
+        val other = Phone()
+        val soon = (System.currentTimeMillis() + 600_000).toString()
+        phone.templates.put(com.xern.xrncal.domain.EventTemplate("Lunch", work, false, 45, 1))
+        phone.sync()
+        other.sync()
+        phone.dismissals.add("họp <1> | A&B", soon)
+        other.dismissals.add("trip-1", "20261128")
+        // By themselves, without a sync.
+        assertTrue(runBlocking { phone.engine.shareDismissals() && other.engine.shareDismissals() && phone.engine.shareDismissals() })
+        assertNotNull(other.dismissals.at("họp <1> | A&B", soon))
+        assertEquals(other.dismissals.at("trip-1", "20261128"), phone.dismissals.at("trip-1", "20261128"))
+        // Each outlives the other's writes, and a third phone has both from its first sync.
+        other.templates.put(com.xern.xrncal.domain.EventTemplate("Swim", work, false, 60, 1))
+        other.sync()
+        val third = Phone()
+        third.sync()
+        assertEquals(phone.dismissals.at("họp <1> | A&B", soon), third.dismissals.at("họp <1> | A&B", soon))
+        assertNotNull(third.dismissals.at("trip-1", "20261128"))
+        assertEquals(setOf("Lunch", "Swim"), third.templates.value.map { it.title }.toSet())
     }
 
     private fun propfindColor(url: String): String =

@@ -9,12 +9,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Bundle
 import com.xern.xrncal.MainActivity
 import com.xern.xrncal.R
 import com.xern.xrncal.XrnCalApp
 import com.xern.xrncal.data.AlarmScheduler
 import com.xern.xrncal.data.Ring
 import com.xern.xrncal.data.RungLog
+import com.xern.xrncal.data.Shade
+import com.xern.xrncal.data.Showing
+import com.xern.xrncal.domain.DismissalSync
 import com.xern.xrncal.ui.Format
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -67,12 +71,12 @@ class PrefsSnoozeLog(private val prefs: SharedPreferences) : com.xern.xrncal.dat
             val o = JSONObject(prefs.getString("snoozed", "{}")!!)
             o.keys().asSequence().associateWith { k ->
                 val z = o.getJSONObject(k)
-                com.xern.xrncal.data.Snooze(z.getString("id"), z.getLong("start"), z.getInt("before"), z.getLong("at"))
+                com.xern.xrncal.data.Snooze(z.getString("id"), z.getLong("start"), z.getInt("before"), z.getLong("at"), z.optLong("set"))
             }
         }.getOrDefault(emptyMap())
         set(v) {
             val o = JSONObject()
-            for ((k, z) in v) o.put(k, JSONObject().put("id", z.resourceId).put("start", z.start).put("before", z.minutesBefore).put("at", z.at))
+            for ((k, z) in v) o.put(k, JSONObject().put("id", z.resourceId).put("start", z.start).put("before", z.minutesBefore).put("at", z.at).put("set", z.setAt))
             prefs.edit().putString("snoozed", o.toString()).apply()
         }
 }
@@ -171,6 +175,29 @@ object ReminderNotes {
 
     const val SNOOZE = "com.xern.xrncal.SNOOZE"
 
+    /** Swiped away, or cleared with the others; the app's own cancel and a tap don't send it. */
+    const val DISMISS = "com.xern.xrncal.DISMISS"
+
+    /** Time to ask whether the laptop has dismissed what is showing. */
+    const val CHECK = "com.xern.xrncal.CHECK"
+
+    private const val UID = "xrncal.uid"
+    private const val START = "xrncal.start"
+    private const val SINCE = "xrncal.since"
+
+    /** The reminders showing that the laptop shows too, each known by what [show] put on it. */
+    class AndroidShade(context: Context) : Shade {
+        private val notes = context.getSystemService(NotificationManager::class.java)
+
+        // Asked before every alarm is set: whatever Android says, that goes on.
+        override fun showing(): List<Showing> = runCatching { notes.activeNotifications }.getOrNull().orEmpty().mapNotNull { n ->
+            val x = n.notification.extras
+            Showing(n.tag ?: return@mapNotNull null, x.getString(UID) ?: return@mapNotNull null, x.getString(START) ?: return@mapNotNull null, x.getLong(SINCE), n.postTime)
+        }
+
+        override fun withdraw(tag: String) = notes.cancel(tag, 1)
+    }
+
     fun tag(o: com.xern.xrncal.domain.Occurrence) = o.resourceId + "|" + o.start.toEpochMilli()
 
     /**
@@ -195,6 +222,7 @@ object ReminderNotes {
             Intent(context, MainActivity::class.java)
                 .putExtra(MainActivity.OPEN, o.resourceId)
                 .putExtra(MainActivity.START, o.start.toEpochMilli())
+                .putExtra(MainActivity.REMINDER, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -211,6 +239,16 @@ object ReminderNotes {
             .setAutoCancel(true)
             .addAction(Notification.Action.Builder(null, "Open", open).build())
             .addAction(Notification.Action.Builder(null, "Snooze " + com.xern.xrncal.domain.Reminders.choiceLabel(snoozeMinutes), snooze).build())
+            .apply {
+                if (!ring.shared) return@apply
+                val swiped = Intent(context, ReminderReceiver::class.java).setAction(DISMISS).putExtra("id", o.resourceId).putExtra("start", o.start.toEpochMilli())
+                setDeleteIntent(PendingIntent.getBroadcast(context, ring.key.hashCode(), swiped, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                addExtras(Bundle().apply {
+                    putString(UID, o.uid)
+                    putString(START, DismissalSync.start(o.start, o.allDay, o.firstDay))
+                    putLong(SINCE, ring.since)
+                })
+            }
             .setVisibility(if (sensitive) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
             .apply {
                 if (sensitive) setPublicVersion(Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setContentTitle("Reminder").build())
@@ -245,6 +283,12 @@ class ReminderReceiver : BroadcastReceiver() {
                         context.getSystemService(NotificationManager::class.java).cancel("$id|$start", 1)
                         graph.reminders.snooze(id, start, intent.getIntExtra("before", 0), intent.getIntExtra("minutes", graph.settings.value.snoozeMinutes))
                     }
+                    ReminderNotes.DISMISS -> {
+                        val id = intent.getStringExtra("id") ?: return@launch
+                        // Out of reach now: with the sync booked for when there is a network.
+                        if (!graph.dismissed(id, intent.getLongExtra("start", 0))) SyncWork.now(context)
+                    }
+                    ReminderNotes.CHECK -> graph.checkBack()
                     WakeNotes.EVENING -> graph.wakes.push()
                     WakeNotes.TAKE -> {
                         val wake = WakeNotes.wakeOf(intent) ?: return@launch
