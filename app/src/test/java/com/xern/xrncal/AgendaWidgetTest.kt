@@ -199,6 +199,28 @@ class AgendaWidgetTest {
     }
 
     @Test
+    fun thePlusOpensANewEvent() {
+        for ((name, events) in listOf("agenda-plus" to fortnight, "agenda-plus-empty" to emptyList())) {
+            val root = draw(name, input(dark, events), h = 187, clicks = true)
+            val add = tap(root.findViewById(R.id.widget_add))
+            assertEquals(MainActivity::class.java.name, add.component?.className)
+            assertEquals("new", add.getStringExtra(MainActivity.ASK))
+            assertTrue(!add.hasExtra(MainActivity.WEEK))
+            // The rest of the widget still opens the week.
+            assertEquals(MainActivity.THIS_WEEK, tap(root.findViewById(R.id.widget_root)).getLongExtra(MainActivity.WEEK, 0))
+        }
+    }
+
+    @Test
+    fun theLastDayScrollsClearOfThePlus() {
+        val root = draw("agenda-end", input(dark, fortnight), h = 187)
+        val list = root.findViewById<ListView>(R.id.widget_list)
+        val density = context.resources.displayMetrics.density
+        val rows = (0 until list.adapter.count).map { list.adapter.getView(it, null, list).findViewById<View>(R.id.row_day).paddingBottom / density }
+        assertEquals(listOf(14f, 14f, 14f, 44f), rows)
+    }
+
+    @Test
     fun theDateAndMonthWidgetsOpenTheWeekViewToo() {
         val host = AppWidgetHostView(context)
         val date = Widgets.date(context, input(dark, fortnight)).apply(context, host)

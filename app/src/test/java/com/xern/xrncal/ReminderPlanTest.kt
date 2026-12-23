@@ -190,4 +190,45 @@ class ReminderPlanTest {
         assertEquals(emptyList<Any>(), planner.ringing())
         assertNull(planner.rearm())
     }
+
+    @Test
+    fun aReminderSnoozedUntilItStartsRingsAtTheStart() = runBlocking {
+        event("Dentist", "2026-11-24", "10:00", "11:00", listOf(EventReminder(30)))
+        now = at("2026-11-24T09:30")
+        val ring = planner.ringing().single()
+        val start = at("2026-11-24T10:00").toEpochMilli()
+        assertEquals(start, planner.snooze(ring.occurrence.resourceId, start, 30, null))
+        now = at("2026-11-24T09:59")
+        assertEquals(emptyList<Any>(), planner.ringing())
+        now = at("2026-11-24T10:00")
+        assertEquals(listOf("Dentist"), planner.ringing().map { it.occurrence.title })
+        assertEquals(emptyList<Any>(), planner.ringing())
+        assertNull(planner.rearm())
+    }
+
+    @Test
+    fun oneSnoozedUntilItStartsWithAReminderAtTheStartRingsOnce() = runBlocking {
+        event("Dentist", "2026-11-24", "10:00", "11:00", listOf(EventReminder(0), EventReminder(30)))
+        now = at("2026-11-24T09:30")
+        val ring = planner.ringing().single()
+        val start = at("2026-11-24T10:00").toEpochMilli()
+        assertEquals(start, planner.snooze(ring.occurrence.resourceId, start, 30, null))
+        now = at("2026-11-24T10:00")
+        assertEquals(listOf("Dentist" to 0), planner.ringing().map { it.occurrence.title to it.minutesBefore })
+        assertNull(planner.rearm())
+    }
+
+    @Test
+    fun oneSnoozedUntilItStartsDoesNotRingForAnEventMovedSince() = runBlocking {
+        event("Dentist", "2026-11-24", "10:00", "11:00", listOf(EventReminder(30)))
+        now = at("2026-11-24T09:30")
+        val o = planner.ringing().single().occurrence
+        val start = o.start.toEpochMilli()
+        val _ = planner.snooze(o.resourceId, start, 30, null)
+        val _ = events.move(o, com.xern.xrncal.domain.Scope.ALL) { it.copy(startTime = LocalTime.of(15, 0), endTime = LocalTime.of(16, 0)) }
+        now = at("2026-11-24T10:00")
+        assertEquals(emptyList<Any>(), planner.ringing())
+        // At its new time it reminds again, half an hour before.
+        assertEquals(at("2026-11-24T14:30").toEpochMilli(), planner.rearm())
+    }
 }

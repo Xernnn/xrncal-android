@@ -124,12 +124,13 @@ class ReminderPlanner(
 
     /**
      * A reminder's Snooze (the laptop's 5, 10, 15, 30 minutes or an hour): it rings again
-     * [minutes] from now, then the alarm is set for whatever comes first.
+     * [minutes] from now, or as the event starts with none, then the alarm is set for whatever comes first.
      */
-    suspend fun snooze(resourceId: String, start: Long, minutesBefore: Int, minutes: Int): Long? {
+    suspend fun snooze(resourceId: String, start: Long, minutesBefore: Int, minutes: Int?): Long? {
         mutex.withLock {
             val now = clock().toEpochMilli()
-            snoozes.snoozed = snoozes.snoozed + ("$resourceId|$start|$minutesBefore" to Snooze(resourceId, start, minutesBefore, now + minutes * 60_000L, now))
+            val at = if (minutes == null) maxOf(start, now) else now + minutes * 60_000L
+            snoozes.snoozed = snoozes.snoozed + ("$resourceId|$start|$minutesBefore" to Snooze(resourceId, start, minutesBefore, at, now))
         }
         return rearm()
     }
@@ -160,12 +161,20 @@ class ReminderPlanner(
         for ((_, z) in due) {
             val o = events.find(z.resourceId, z.start) ?: continue
             if (o.start.toEpochMilli() != z.start) continue
+            // One snoozed until the start, with a reminder at the start too: a date rings once.
+            if (out.any { it.occurrence.resourceId == o.resourceId && it.occurrence.start == o.start }) continue
             out += Ring(o, z.minutesBefore, z.at, z.setAt, o.calendarId in shared)
         }
         out
     }
 
     companion object {
+        /**
+         * Whether a reminder of [o] can be snoozed until it starts, as on the laptop: not for an all-day
+         * event, which starts at midnight, one that has started, or one with no length, over as it starts.
+         */
+        fun startsLater(o: Occurrence, now: Instant): Boolean = !o.allDay && o.start > now && o.end > o.start
+
         /**
          * How far ahead reminders are worked out: the longest reminder an event can carry (four
          * weeks, [Reminders.MAX_MINUTES]) and a week more, so one weeks ahead has its alarm set on

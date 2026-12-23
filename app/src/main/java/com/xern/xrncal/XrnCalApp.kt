@@ -177,6 +177,17 @@ class Graph(
     /** A widget was tapped: the Week view on [day]'s week, or this week's with none. */
     fun openWeek(day: LocalDate?) = weeks.ask(day ?: clock().atZone(settings.value.zoneId()).toLocalDate())
 
+    /** What the home screen can ask for, by its name in the intent (res/xml/shortcuts.xml). */
+    enum class Ask(val extra: String) { NEW("new"), SEARCH("search"), TODAY("today") }
+
+    private val asks = Requests<Pair<Ask, Instant>>()
+
+    /** A new event, Search or today asked for from the home screen, and when, held the same way. */
+    val asked: Flow<Pair<Ask, Instant>> = asks.flow
+
+    /** One of [Ask]'s names; nothing for any other. */
+    fun ask(name: String?) = Ask.entries.firstOrNull { it.extra == name }?.let { asks.ask(it to clock()) }
+
     /** The events, the clock, the settings or the dismissals may have changed: the next reminder's alarm, then the clock app's. */
     suspend fun replan() {
         withdrawDismissed()

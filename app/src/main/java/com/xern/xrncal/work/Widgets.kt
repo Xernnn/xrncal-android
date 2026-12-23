@@ -161,6 +161,12 @@ object Widgets {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** The agenda's "+": the editor on a new event, as the icon's own "New event" opens it. */
+    private fun newEvent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 5, MainActivity.asking(context, com.xern.xrncal.Graph.Ask.NEW.extra),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private fun frame(views: RemoteViews, s: Settings) {
         views.setInt(R.id.widget_bg, "setColorFilter", s.widgetBackground or 0xFF000000.toInt())
         views.setInt(R.id.widget_bg, "setImageAlpha", (s.widgetOpacity.coerceIn(0f, 1f) * 255).toInt())
@@ -178,6 +184,9 @@ object Widgets {
         val text = s.widgetText
         val muted = alpha(s.widgetText, 0xB3)
         val today = s.signalFor(s.widgetDark)
+
+        /** Under the "+": the widget's ground with a little of its text in it, solid, so a chip under it doesn't show through. */
+        val add = androidx.core.graphics.ColorUtils.blendARGB(s.widgetBackground or 0xFF000000.toInt(), s.widgetText or 0xFF000000.toInt(), 0.14f)
         val chipAlpha = if (s.widgetDark) 0x38 else 0x24
         val moonNew = if (s.widgetDark) 0xFF4FD1C1.toInt() else 0xFF0B7166.toInt()
         val moonFull = if (s.widgetDark) 0xFFF2C14E.toInt() else 0xFF8A5A00.toInt()
@@ -236,6 +245,9 @@ object Widgets {
                 // A recycled row may still hold another day's chips.
                 removeAllViews(R.id.day_events)
                 for (chip in day.chips) addView(R.id.day_events, chipView(context, input, ink, chip, day.date))
+                // The last day ends above the "+", so that scrolled to the end nothing is under it.
+                val density = context.resources.displayMetrics.density
+                setViewPadding(R.id.row_day, 0, 0, 0, ((if (day === view.days.last()) 44 else 14) * density).toInt())
             }
         }
     }
@@ -266,9 +278,12 @@ object Widgets {
         views.setEmptyView(R.id.widget_list, R.id.widget_empty)
         views.setTextViewText(R.id.widget_empty, "No events")
         views.setTextColor(R.id.widget_empty, ink.muted)
+        views.setInt(R.id.widget_add_ground, "setColorFilter", ink.add)
+        views.setInt(R.id.widget_add_glyph, "setColorFilter", ink.text)
         if (clicks) {
             // The rest of it opens this week.
             views.setOnClickPendingIntent(R.id.widget_root, openApp(context, 1))
+            views.setOnClickPendingIntent(R.id.widget_add, newEvent(context))
             // The fill-in on each day, its date and its events names the day; the template must be mutable to take them.
             val template = PendingIntent.getActivity(
                 context, 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),

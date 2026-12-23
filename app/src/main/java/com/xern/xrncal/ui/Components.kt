@@ -185,6 +185,23 @@ fun openLink(context: Context, link: String) {
     }
 }
 
+/** What opens an address found in the notes ([com.xern.xrncal.domain.TextLinks]): the browser, a new mail, or the dialler, which calls nobody by itself. Null for any other kind. */
+fun notesLinkIntent(link: String): Intent? = when (link.substringBefore(':')) {
+    "http", "https" -> linkIntent(link)
+    "mailto" -> Intent(Intent.ACTION_SENDTO, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    "tel" -> Intent(Intent.ACTION_DIAL, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    else -> null
+}
+
+fun openNotesLink(context: Context, link: String) {
+    val intent = notesLinkIntent(link) ?: return
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No app for this", Toast.LENGTH_SHORT).show()
+    }
+}
+
 /** A timed event running across days, as the part of it on [day]: `18:00 – 00:00`, `00:00 – 07:00`. */
 fun segmentLabel(o: Occurrence, day: LocalDate, look: Look): String {
     val s = o.start.atZone(look.zone)

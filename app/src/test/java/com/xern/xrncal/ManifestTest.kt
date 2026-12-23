@@ -177,6 +177,22 @@ class ManifestTest {
         assertEquals("singleTask", activity(".MainActivity").getAttributeNS(ANDROID, "launchMode"))
     }
 
+    /** Each shortcut on the icon starts this app's own screen, asking for something it knows. */
+    @Test
+    fun theIconsShortcutsAskForWhatTheAppKnows() {
+        val meta = activity(".MainActivity").getElementsByTagName("meta-data").item(0) as org.w3c.dom.Element
+        assertEquals("android.app.shortcuts" to "@xml/shortcuts", meta.getAttributeNS(ANDROID, "name") to meta.getAttributeNS(ANDROID, "resource"))
+        val file = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(File("src/main/res/xml/shortcuts.xml"))
+        fun all(tag: String) = file.getElementsByTagName(tag).let { n -> (0 until n.length).map { n.item(it) as org.w3c.dom.Element } }
+        assertEquals(Graph.Ask.entries.map { it.extra }, all("extra").map { it.getAttributeNS(ANDROID, "value") })
+        assertEquals(setOf(MainActivity.ASK), all("extra").map { it.getAttributeNS(ANDROID, "name") }.toSet())
+        assertEquals(setOf(BuildConfig.APPLICATION_ID to ShortcutActivity::class.java.name), all("intent").map { it.getAttributeNS(ANDROID, "targetPackage") to it.getAttributeNS(ANDROID, "targetClass") }.toSet())
+        // Android clears the task a shortcut starts: it must not be the calendar's.
+        val way = activity(".ShortcutActivity")
+        assertTrue(way.hasAttributeNS(ANDROID, "taskAffinity") && way.getAttributeNS(ANDROID, "taskAffinity").isEmpty())
+        assertEquals(listOf("false", "true", "@android:style/Theme.NoDisplay"), listOf("exported", "excludeFromRecents", "theme").map { way.getAttributeNS(ANDROID, it) })
+    }
+
     @Test
     fun nothingLeavesThePhoneInABackup() {
         val app = named("application").single()

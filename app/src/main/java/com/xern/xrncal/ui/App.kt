@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -76,6 +77,8 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** What is open over the calendar, last on top. */
@@ -142,9 +145,9 @@ fun App(graph: Graph) {
 
     fun defaultCalendar(): String? = defaultCalendarOf(writable, settings.defaultCalendar)
 
-    fun add(day: LocalDate, hour: Int? = null) {
+    fun add(day: LocalDate, hour: Int? = null, at: java.time.Instant = now) {
         val cal = defaultCalendar() ?: return
-        stack += Screen.Edit(EditorState(newDraft(day, hour, now, zone, settings.eventMinutes, defaults.forNew(false)), cal, timePicked = hour != null), null)
+        stack += Screen.Edit(EditorState(newDraft(day, hour, at, zone, settings.eventMinutes, defaults.forNew(false)), cal, timePicked = hour != null), null)
     }
 
     /** A new event over the hours picked on [day], [from] to [to] minutes past midnight (1440: the next midnight). */
@@ -232,6 +235,38 @@ fun App(graph: Graph) {
             anchorState.jump(day)
             view = View.WEEK
             drawer.close()
+        }
+    }
+
+    // The icon's shortcuts and the agenda's "+", over anything open but an event with unsaved
+    // changes: New event stays on it, Search and Today ask first. A new event waits for the calendars, which a start
+    // of the app hasn't read yet. The time is the tap's: this
+    // screen's own can be from before the phone slept.
+    val addAt by rememberUpdatedState<((java.time.Instant) -> Unit)?>(if (defaultCalendar() == null) null else { at -> add(at.atZone(zone).toLocalDate(), at = at) })
+    // Search or Today, waiting for a word on the changes it would throw away.
+    var leaving by remember { mutableStateOf<Pair<Graph.Ask, java.time.Instant>?>(null) }
+    suspend fun answer(ask: Graph.Ask, at: java.time.Instant) {
+        leaving = null
+        stack.clear()
+        popup = null
+        asking = null
+        dropping = null
+        drawer.close()
+        when (ask) {
+            Graph.Ask.NEW -> snapshotFlow { addAt }.filterNotNull().first()(at)
+            Graph.Ask.SEARCH -> stack += Screen.Search
+            Graph.Ask.TODAY -> anchorState.jump(at.atZone(graph.settings.value.zoneId()).toLocalDate())
+        }
+    }
+    LaunchedEffect(Unit) {
+        graph.asked.collect { (ask, at) ->
+            val top = stack.lastOrNull()
+            val unsaved = stack.any { it is Screen.Edit && !it.locked && it.state.changed() }
+            when {
+                ask == Graph.Ask.NEW && (unsaved || top is Screen.Edit && top.occ == null) -> leaving = null
+                unsaved -> leaving = ask to at
+                else -> answer(ask, at)
+            }
         }
     }
 
@@ -581,6 +616,12 @@ fun App(graph: Graph) {
     } }
 
     asking?.let { (what, go) -> ScopeDialog(what, { go(Scope.THIS) }, { go(Scope.FOLLOWING) }, { go(Scope.ALL) }, { asking = null }) }
+    leaving?.let { (ask, at) ->
+        PopupSheet({ leaving = null }) {
+            PopupHeader("Discard changes?")
+            PopupButtons({ leaving = null }, "Discard", { scope.launch { answer(ask, at) } }, danger = true)
+        }
+    }
     dropping?.let { d -> DropDialog(d, look, { moveDrop(d) }, { series -> copyDrop(d, series) }, { dropping = null }) }
 
     // "Deleted", "Moved" or "Changed" with Undo for a few seconds, as the laptop does.

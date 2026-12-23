@@ -443,7 +443,7 @@ fun LockedPreview() = Themed(dark = true) {
 @Composable
 fun EditorPreview() = Themed(dark = false) {
     val state = EditorState(
-        EventDraft("Phở with Tuấn", false, LocalDate.of(2026, 11, 27), LocalTime.of(18, 30), LocalDate.of(2026, 11, 27), LocalTime.of(20, 0), ZONE, "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR", listOf(EventReminder(30)), "Phở Made-up, District 3", ""),
+        EventDraft("Phở with Tuấn", false, LocalDate.of(2026, 11, 27), LocalTime.of(18, 30), LocalDate.of(2026, 11, 27), LocalTime.of(20, 0), ZONE, "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR", listOf(EventReminder(30)), "Phở Made-up, District 3", "Menu: https://example.com/menu/phở?table=4 or call tel:+84-28-5550-1234"),
         "family",
     )
     EditorScreen(state, false, CALENDARS.filter { !it.readOnly }, look(), {}, {}, onDelete = {}, onCopy = {}, onShare = {}, onShareText = {}, aids = EditorAids(emoji = true), link = "https://meet.example.com/abc-defg-hij?pwd=made-up-1234567890")

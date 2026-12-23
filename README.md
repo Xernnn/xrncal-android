@@ -45,7 +45,7 @@ Calendar's layouts it copies.
   the ones after it, or all.
 - **Colours**: One Calendar's palette; a calendar's colour is written to the server, so the
   laptop shows it too.
-- **Reminders** as notifications at their minute (exact alarms) with Open and Snooze, and
+- **Reminders** as notifications at their minute (exact alarms) with Open, Snooze (some minutes, or until the event starts), and
   Join when the event has a meeting link (set on the laptop; a row of the editor opens it too), set again
   after every sync and after a reboot, each calendar on a **notification channel** of its own, so
   Android's settings can make one ring through and keep another silent. As in One Calendar, an
@@ -56,8 +56,9 @@ Calendar's layouts it copies.
   and one suggested the evening before for a morning that has none (`docs/spec.md`, "Alarms"; hidden
   in builds signed with another key).
 - **Widgets**: an agenda of the next 7, 14 or 30 days with their events as chips of their
-  calendar's colour;
+  calendar's colour and a "+" for a new event;
   a month and the date icon.
+- **The app's icon**, held down: New event, Search and Today.
 - **Holiday calendars**: Vietnam's public and lunar holidays and a few international days,
   worked out on the phone.
 - **Search** with One Calendar's Future and Past tabs, accents ignored; **Options** laid out as
@@ -66,7 +67,8 @@ Calendar's layouts it copies.
   event, filled in and saved only on ✓; an **.ics file** opens its event the same way, or imports
   several into a calendar (skipping those already there); a clock widget's "open the calendar
   at this time" opens that day. An event's **place** opens in the maps app, from the editor or
-  the day pop-up.
+  the day pop-up, and the **addresses in its description** (web, mail and phone numbers written as
+  links, nothing else) open from rows under it, each showing where it goes.
 
 ## Sync
 

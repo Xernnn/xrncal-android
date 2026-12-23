@@ -4,4 +4,7 @@
     <string name="widget_agenda">Agenda</string>
     <string name="widget_month">Month</string>
     <string name="widget_date">Date</string>
+    <string name="shortcut_new">New event</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_today">Today</string>
 </resources>

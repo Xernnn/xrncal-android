@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the launcher offers when the app's icon is held down; "ask" is one of Graph.Ask's names. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_new"
+        android:shortcutId="new"
+        android:shortcutShortLabel="@string/shortcut_new">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.xern.xrncal.ShortcutActivity"
+            android:targetPackage="com.xern.xrncal">
+            <extra android:name="ask" android:value="new" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_search"
+        android:shortcutId="search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.xern.xrncal.ShortcutActivity"
+            android:targetPackage="com.xern.xrncal">
+            <extra android:name="ask" android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_today"
+        android:shortcutId="today"
+        android:shortcutShortLabel="@string/shortcut_today">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.xern.xrncal.ShortcutActivity"
+            android:targetPackage="com.xern.xrncal">
+            <extra android:name="ask" android:value="today" />
+        </intent>
+    </shortcut>
+</shortcuts>

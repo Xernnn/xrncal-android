@@ -486,7 +486,8 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
 - After the update the alarm 0.1.0 set for an event with no VALARM is cancelled: the update
   broadcast, the app's start and every sync work the alarm out again under the new rule.
 - The editor offers One Calendar's list: None, at the start, 5, 10, 15, 30 and 45 minutes, 1, 2,
-  3, 4, 6, 12 and 18 hours, 1 and 2 days, 1 week. Several reminders stay allowed, as on the laptop
+  3, 4, 6, 12 and 18 hours, 1 and 2 days, 1 week; and, past its list, 3 days and
+  2 weeks. Several reminders stay allowed, as on the laptop
   ("+" adds one).
 
 ### 3. Month view like One Calendar's
@@ -671,7 +672,12 @@ the wallpaper, and its bar has no colour of its own. In this order:
    Under it the **meeting link**, only when the event has one: a tap opens it, in a read-only event
    too. It is the URL property, http or https alone (anything else shows as nothing), set on the
    laptop; saving here leaves it as it was. A changed date without one has its series'.
-8. **Description**.
+8. **Description**. Under it a row for each address in it, a tap opening it, in a read-only event too:
+   the first three, then "+N" for the rest; the meeting link isn't repeated. The description may be
+   a stranger's (an invitation), so only `http`, `https`, `mailto` (the address alone) and `tel`
+   (the dialler, which calls nobody by itself) count, and a row says what opens: the host whole and in its ASCII form,
+   so a lookalike letter shows, and nothing for one with a name before an `@`. `TextLinks.kt` and the
+   laptop's `text-links.ts` hold the same samples.
 
 ### 10. Search
 
@@ -732,7 +738,9 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
     "No events". At most 80 rows (each day and each event one) over 7 or 14 days, 171 over 30
     (a month of three events a day is about 85 KB of RemoteViews, far under the binder's 1 MB).
   - A tap anywhere opens the Week view (the owner's choice, 2026-12-15): on a day (its date, a
-    chip, or the row around them) the week holding it, anywhere else this week.
+    chip, or the row around them) the week holding it, anywhere else this week. Except the "+" in
+    the bottom corner, always there: a new event, as the icon's (12a). It is a quiet circle of the
+    widget's ground and text colours, and the last day ends above it.
   - Kept right without waking the phone: the agenda books its next redraw for when the next timed
     event on it ends and leaves the list, nothing when none will. The alarms are non-wakeup
     `AlarmManager.set(RTC)` alarms, so no exact-alarm permission; Android may deliver those as
@@ -749,10 +757,22 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
   agenda's days ahead (7, 14 or 30), and which calendars show. Widgets are drawn again after every sync and change, and at midnight; the
   agenda also when an event on it ends.
 
+### 12a. The app's icon, held down
+
+**New event**, **Search** and **Today** (`res/xml/shortcuts.xml`, the launcher's own menu). New event
+opens the editor as the top bar's "+" does, on today, in the default calendar, once the calendars are
+read; a new event being written, or an event with unsaved changes, stays open instead. Search and
+Today ask "Discard changes?" first when there are any. The shortcuts go through `ShortcutActivity`,
+in a task of its own, since Android clears the task a shortcut starts. Today shows today in the view there is. A widget's
+taps and these are held until the calendar's first frame, so one that starts the app isn't lost.
+
 ### 13. Notifications
 
 A reminder's notification has **Join** (only with a meeting link), **Open** and **Snooze** (5, 10, 15, 30 minutes or an hour, as the
-laptop offers; the length is chosen in Options, Reminders, 10 minutes by default). A snoozed
+laptop offers; the length is chosen in Options, Reminders, 10 minutes by default). Before a timed event
+has started there is **Until it starts** too, which rings it again at its start (once, with a
+reminder at the start as well). Android shows three actions, so with Join there Open is left
+out: a tap on the notification opens the event. A snoozed
 reminder rings again at its new time, even after a reboot.
 
 Each calendar that can ring (the server's, the phone's own, a subscription) has a notification
