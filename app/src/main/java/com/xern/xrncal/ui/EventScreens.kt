@@ -394,6 +394,7 @@ fun EditorScreen(
                 }
                 HorizontalDivider(color = ink.line, modifier = Modifier.padding(horizontal = 16.dp))
                 PlainField(state.notes, { state.notes = it }, "Description", Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 44.dp))
+                NotesLinks(state.notes, link)
             }
         }
     }
@@ -555,6 +556,38 @@ private fun LinkRow(link: String) {
         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = ink.faint, modifier = Modifier.padding(start = 6.dp).size(18.dp))
     }
 }
+
+/**
+ * The addresses in the notes ([TextLinks]), each opened by a tap, in an event that can't be changed
+ * too: the first [NOTES_LINKS], then a count that shows the rest. [meeting], which has its own row,
+ * is left out. A row says the whole host, wrapped rather than cut, since invitations come from
+ * other people.
+ */
+@Composable
+private fun NotesLinks(notes: String, meeting: String?) {
+    val ink = LocalInk.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val links = remember(notes, meeting) { com.xern.xrncal.domain.TextLinks.of(notes).filter { it != meeting } }
+    var all by remember { mutableStateOf(false) }
+    val shown = if (all || links.size <= NOTES_LINKS) links else links.take(NOTES_LINKS)
+    for (link in shown) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { openNotesLink(context, link) }.heightIn(min = 48.dp).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(com.xern.xrncal.domain.TextLinks.shown(link), style = type(14, color = ink.accent), modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = ink.faint, modifier = Modifier.padding(start = 6.dp).size(18.dp))
+        }
+    }
+    if (shown.size < links.size) {
+        Text(
+            "+${links.size - shown.size}", style = type(14, color = ink.muted),
+            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { all = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+        )
+    }
+}
+
+private const val NOTES_LINKS = 3
 
 /** A [ValueRow] whose choices drop down from it. */
 @Composable

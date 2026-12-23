@@ -66,7 +66,8 @@ Calendar's layouts it copies.
   event, filled in and saved only on ✓; an **.ics file** opens its event the same way, or imports
   several into a calendar (skipping those already there); a clock widget's "open the calendar
   at this time" opens that day. An event's **place** opens in the maps app, from the editor or
-  the day pop-up.
+  the day pop-up, and the **addresses in its description** (web, mail and phone numbers written as
+  links, nothing else) open from rows under it, each showing where it goes.
 
 ## Sync
 

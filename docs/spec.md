@@ -672,7 +672,12 @@ the wallpaper, and its bar has no colour of its own. In this order:
    Under it the **meeting link**, only when the event has one: a tap opens it, in a read-only event
    too. It is the URL property, http or https alone (anything else shows as nothing), set on the
    laptop; saving here leaves it as it was. A changed date without one has its series'.
-8. **Description**.
+8. **Description**. Under it a row for each address in it, a tap opening it, in a read-only event too:
+   the first three, then "+N" for the rest; the meeting link isn't repeated. The description may be
+   a stranger's (an invitation), so only `http`, `https`, `mailto` (the address alone) and `tel`
+   (the dialler, which calls nobody by itself) count, and a row says what opens: the host whole and in its ASCII form,
+   so a lookalike letter shows, and nothing for one with a name before an `@`. `TextLinks.kt` and the
+   laptop's `text-links.ts` hold the same samples.
 
 ### 10. Search
 
