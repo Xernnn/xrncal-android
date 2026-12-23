@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -297,6 +298,8 @@ fun EditorScreen(
     templates: List<com.xern.xrncal.domain.EventTemplate> = emptyList(),
     onSaveTemplate: (() -> Unit)? = null,
     onRemoveTemplate: (com.xern.xrncal.domain.EventTemplate) -> Unit = {},
+    /** The event's meeting link, to open; it is set on the laptop. */
+    link: String? = null,
 ) = CompositionLocalProvider(LocalInk provides LocalInk.current.solid, LocalLocked provides locked) {
     val ink = LocalInk.current
     val cal = calendars.firstOrNull { it.id == state.calendarId }
@@ -384,6 +387,10 @@ fun EditorScreen(
                 if (placeFocus && !locked && state.location.isNotBlank()) {
                     val places = remember(state.location) { aids.places(state.location) }
                     SuggestionRows(places.map { Suggested(it.location) }, card = false) { i -> state.location = places[i].location }
+                }
+                if (link != null) {
+                    HorizontalDivider(color = ink.line, modifier = Modifier.padding(horizontal = 16.dp))
+                    LinkRow(link)
                 }
                 HorizontalDivider(color = ink.line, modifier = Modifier.padding(horizontal = 16.dp))
                 PlainField(state.notes, { state.notes = it }, "Description", Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 44.dp))
@@ -531,6 +538,21 @@ private fun ValueRow(label: String, value: String, onClick: () -> Unit, quiet: B
             Box(Modifier.align(Alignment.BottomEnd)) { menu() }
         }
         if (!locked) Icon(Icons.Filled.UnfoldMore, contentDescription = null, tint = ink.faint, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+    }
+}
+
+/** The meeting link, opened by a tap, in an event that can't be changed too. */
+@Composable
+private fun LinkRow(link: String) {
+    val ink = LocalInk.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { openLink(context, link) }.heightIn(min = 52.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Meeting link", style = type(16, color = ink.text))
+        Text(link.substringAfter("://"), style = type(16, color = ink.muted), textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 16.dp))
+        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = ink.faint, modifier = Modifier.padding(start = 6.dp).size(18.dp))
     }
 }
 

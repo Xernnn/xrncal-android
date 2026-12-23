@@ -330,7 +330,8 @@ doesn't ring, but it is waited for 5 seconds at most and goes on by itself after
 subscriptions out. Then every reminder due rings, each once (the laptop's rule: one stays
 due until its event starts, and of several overdue only the latest rings), and the next alarm is
 set. A notification shows the title, the time and the place; tapping it opens the event, and
-its Open and Snooze actions do what they say (phase 2). The tap opens the event also when the app
+its Open and Snooze actions do what they say (phase 2). An event with a meeting link has Join before
+them, as the laptop's card does: it opens the link, and the notification stays. The tap opens the event also when the app
 was closed, as does an agenda widget's event: the request waits until the calendar collects it,
 and is handled once (0.3.1 dropped one made before the calendar's first frame).
 
@@ -667,6 +668,9 @@ the wallpaper, and its bar has no colour of its own. In this order:
    ("Custom").
 6. **Reminder**, One Calendar's list (above) to tick, several allowed; then the **Alarm** ("Alarms").
 7. **Location**, with **suggestions from places used before** (the laptop's ranking).
+   Under it the **meeting link**, only when the event has one: a tap opens it, in a read-only event
+   too. It is the URL property, http or https alone (anything else shows as nothing), set on the
+   laptop; saving here leaves it as it was. A changed date without one has its series'.
 8. **Description**.
 
 ### 10. Search
@@ -747,7 +751,7 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
 
 ### 13. Notifications
 
-A reminder's notification has **Open** and **Snooze** (5, 10, 15, 30 minutes or an hour, as the
+A reminder's notification has **Join** (only with a meeting link), **Open** and **Snooze** (5, 10, 15, 30 minutes or an hour, as the
 laptop offers; the length is chosen in Options, Reminders, 10 minutes by default). A snoozed
 reminder rings again at its new time, even after a reboot.
 

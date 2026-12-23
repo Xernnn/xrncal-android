@@ -438,6 +438,7 @@ fun App(graph: Graph) {
                 },
                 locked = top.locked,
                 syncProblem = top.problem,
+                link = occ?.link,
                 onDelete = occ?.let { o ->
                     {
                         fun delete(s: Scope) {
