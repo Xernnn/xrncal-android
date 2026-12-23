@@ -175,6 +175,9 @@ object ReminderNotes {
 
     const val SNOOZE = "com.xern.xrncal.SNOOZE"
 
+    /** Snoozed until the event starts. */
+    const val SNOOZE_START = "com.xern.xrncal.SNOOZE_START"
+
     /** Swiped away, or cleared with the others; the app's own cancel and a tap don't send it. */
     const val DISMISS = "com.xern.xrncal.DISMISS"
 
@@ -202,20 +205,23 @@ object ReminderNotes {
 
     /**
      * A reminder's notification: the title, the time and the place, with Join when the event has a
-     * meeting link, Open and Snooze (by Options' snooze length), as on the laptop's card. With "Notification data sensitive" on, the lock screen shows only
+     * meeting link, Open, Snooze (by Options' snooze length) and, before the event starts, "Until it
+     * starts", as on the laptop's card. Android shows three at most, so with all four Open goes: a
+     * tap on the notification opens the event too. With "Notification data sensitive" on, the lock screen shows only
      * that a reminder is there.
      */
-    fun show(context: Context, ring: Ring, h24: Boolean, snoozeMinutes: Int = 10, sensitive: Boolean = false, calendarName: String? = null) {
+    fun show(context: Context, ring: Ring, h24: Boolean, snoozeMinutes: Int = 10, sensitive: Boolean = false, calendarName: String? = null, now: java.time.Instant = java.time.Instant.now()) {
         if (!allowed(context)) return
         val o = ring.occurrence
         val channel = channel(context, o.calendarId, calendarName)
-        val snooze = PendingIntent.getBroadcast(
+        fun snooze(action: String) = PendingIntent.getBroadcast(
             context,
             ring.key.hashCode(),
-            Intent(context, ReminderReceiver::class.java).setAction(SNOOZE)
+            Intent(context, ReminderReceiver::class.java).setAction(action)
                 .putExtra("id", o.resourceId).putExtra("start", o.start.toEpochMilli()).putExtra("before", ring.minutesBefore).putExtra("minutes", snoozeMinutes),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val untilStart = com.xern.xrncal.data.ReminderPlanner.startsLater(o, now)
         val open = PendingIntent.getActivity(
             context,
             ring.key.hashCode(),
@@ -242,8 +248,11 @@ object ReminderNotes {
                 val join = PendingIntent.getActivity(context, ring.key.hashCode(), com.xern.xrncal.ui.linkIntent(link), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 addAction(Notification.Action.Builder(null, "Join", join).build())
             }
-            .addAction(Notification.Action.Builder(null, "Open", open).build())
-            .addAction(Notification.Action.Builder(null, "Snooze " + com.xern.xrncal.domain.Reminders.choiceLabel(snoozeMinutes), snooze).build())
+            .apply {
+                if (o.link == null || !untilStart) addAction(Notification.Action.Builder(null, "Open", open).build())
+                addAction(Notification.Action.Builder(null, "Snooze " + com.xern.xrncal.domain.Reminders.choiceLabel(snoozeMinutes), snooze(SNOOZE)).build())
+                if (untilStart) addAction(Notification.Action.Builder(null, "Until it starts", snooze(SNOOZE_START)).build())
+            }
             .apply {
                 if (!ring.shared) return@apply
                 val swiped = Intent(context, ReminderReceiver::class.java).setAction(DISMISS).putExtra("id", o.resourceId).putExtra("start", o.start.toEpochMilli())
@@ -282,11 +291,12 @@ class ReminderReceiver : BroadcastReceiver() {
                             ReminderNotes.show(context, ring, com.xern.xrncal.ui.Format.is24(context, s.clock), s.snoozeMinutes, s.privateNotifications, names[ring.occurrence.calendarId])
                         }
                     }
-                    ReminderNotes.SNOOZE -> {
+                    ReminderNotes.SNOOZE, ReminderNotes.SNOOZE_START -> {
                         val id = intent.getStringExtra("id") ?: return@launch
                         val start = intent.getLongExtra("start", 0)
                         context.getSystemService(NotificationManager::class.java).cancel("$id|$start", 1)
-                        graph.reminders.snooze(id, start, intent.getIntExtra("before", 0), intent.getIntExtra("minutes", graph.settings.value.snoozeMinutes))
+                        val minutes = if (intent.action == ReminderNotes.SNOOZE_START) null else intent.getIntExtra("minutes", graph.settings.value.snoozeMinutes)
+                        graph.reminders.snooze(id, start, intent.getIntExtra("before", 0), minutes)
                     }
                     ReminderNotes.DISMISS -> {
                         val id = intent.getStringExtra("id") ?: return@launch

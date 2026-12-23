@@ -758,7 +758,10 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
 ### 13. Notifications
 
 A reminder's notification has **Join** (only with a meeting link), **Open** and **Snooze** (5, 10, 15, 30 minutes or an hour, as the
-laptop offers; the length is chosen in Options, Reminders, 10 minutes by default). A snoozed
+laptop offers; the length is chosen in Options, Reminders, 10 minutes by default). Before a timed event
+has started there is **Until it starts** too, which rings it again at its start (once, with a
+reminder at the start as well). Android shows three actions, so with Join there Open is left
+out: a tap on the notification opens the event. A snoozed
 reminder rings again at its new time, even after a reboot.
 
 Each calendar that can ring (the server's, the phone's own, a subscription) has a notification

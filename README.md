@@ -45,7 +45,7 @@ Calendar's layouts it copies.
   the ones after it, or all.
 - **Colours**: One Calendar's palette; a calendar's colour is written to the server, so the
   laptop shows it too.
-- **Reminders** as notifications at their minute (exact alarms) with Open and Snooze, and
+- **Reminders** as notifications at their minute (exact alarms) with Open, Snooze (some minutes, or until the event starts), and
   Join when the event has a meeting link (set on the laptop; a row of the editor opens it too), set again
   after every sync and after a reboot, each calendar on a **notification channel** of its own, so
   Android's settings can make one ring through and keep another silent. As in One Calendar, an

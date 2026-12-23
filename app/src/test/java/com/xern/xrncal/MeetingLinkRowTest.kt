@@ -92,20 +92,32 @@ class MeetingLinkRowTest {
     }
 
     @Test
-    fun aReminderHasJoinOnlyWhenItsEventHasALink() {
+    fun aReminderHasJoinForALinkAndUntilItStartsBeforeTheStart() {
         val context = RuntimeEnvironment.getApplication()
         Shadows.shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val notes = context.getSystemService(NotificationManager::class.java)
         val day = LocalDate.parse("2026-11-26")
         val o = Occurrence("r1", "cal", "standup", null, "Standup", "", "", false, start, start.plusSeconds(3600), day, day, false, false, null)
-        fun shown(o: Occurrence): List<android.app.Notification.Action> {
-            ReminderNotes.show(context, Ring(o, 10, start.toEpochMilli() - 600_000), h24 = true)
+        val before = start.minusSeconds(600)
+        fun shown(o: Occurrence, now: Instant = before): List<android.app.Notification.Action> {
+            ReminderNotes.show(context, Ring(o, 10, before.toEpochMilli()), h24 = true, now = now)
             return notes.activeNotifications.single().notification.actions.toList()
         }
-        assertEquals(listOf("Open", "Snooze 10 minutes"), shown(o).map { it.title.toString() })
-        val actions = shown(o.copy(link = "https://meet.example.com/abc"))
-        assertEquals(listOf("Join", "Open", "Snooze 10 minutes"), actions.map { it.title.toString() })
+        fun titles(o: Occurrence, now: Instant = before) = shown(o, now).map { it.title.toString() }
+        assertEquals(listOf("Open", "Snooze 10 minutes", "Until it starts"), titles(o))
+        // Three fit: Open makes room, a tap on the notification being the same.
+        val linked = o.copy(link = "https://meet.example.com/abc")
+        val actions = shown(linked)
+        assertEquals(listOf("Join", "Snooze 10 minutes", "Until it starts"), actions.map { it.title.toString() })
         val join = Shadows.shadowOf(actions[0].actionIntent)
         assertEquals(Intent.ACTION_VIEW to "https://meet.example.com/abc", join.savedIntent.action to join.savedIntent.dataString)
+        // The two snoozes are told apart, both for this date of the event.
+        val snoozes = actions.drop(1).map { Shadows.shadowOf(it.actionIntent).savedIntent }
+        assertEquals(listOf(ReminderNotes.SNOOZE, ReminderNotes.SNOOZE_START), snoozes.map { it.action })
+        assertEquals(listOf(start.toEpochMilli(), start.toEpochMilli()), snoozes.map { it.getLongExtra("start", 0) })
+        // Once it has started, on an all-day event, or on one with no length there is no start to wait for.
+        assertEquals(listOf("Join", "Open", "Snooze 10 minutes"), titles(linked, now = start))
+        assertEquals(listOf("Open", "Snooze 10 minutes"), titles(o.copy(allDay = true)))
+        assertEquals(listOf("Open", "Snooze 10 minutes"), titles(o.copy(end = start)))
     }
 }
