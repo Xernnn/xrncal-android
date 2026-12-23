@@ -56,7 +56,7 @@ Calendar's layouts it copies.
   and one suggested the evening before for a morning that has none (`docs/spec.md`, "Alarms"; hidden
   in builds signed with another key).
 - **Widgets**: an agenda of the next 7, 14 or 30 days with their events as chips of their
-  calendar's colour;
+  calendar's colour and a "+" for a new event;
   a month and the date icon.
 - **The app's icon**, held down: New event, Search and Today.
 - **Holiday calendars**: Vietnam's public and lunar holidays and a few international days,

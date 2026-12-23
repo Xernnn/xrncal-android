@@ -738,7 +738,9 @@ apps' widgets (no Glance: one less library, and the list uses Android 12's
     "No events". At most 80 rows (each day and each event one) over 7 or 14 days, 171 over 30
     (a month of three events a day is about 85 KB of RemoteViews, far under the binder's 1 MB).
   - A tap anywhere opens the Week view (the owner's choice, 2026-12-15): on a day (its date, a
-    chip, or the row around them) the week holding it, anywhere else this week.
+    chip, or the row around them) the week holding it, anywhere else this week. Except the "+" in
+    the bottom corner, always there: a new event, as the icon's (12a). It is a quiet circle of the
+    widget's ground and text colours, and the last day ends above it.
   - Kept right without waking the phone: the agenda books its next redraw for when the next timed
     event on it ends and leaves the list, nothing when none will. The alarms are non-wakeup
     `AlarmManager.set(RTC)` alarms, so no exact-alarm permission; Android may deliver those as
