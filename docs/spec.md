@@ -486,7 +486,8 @@ and the time line; One Calendar's red by default until xrncal's touches made it 
 - After the update the alarm 0.1.0 set for an event with no VALARM is cancelled: the update
   broadcast, the app's start and every sync work the alarm out again under the new rule.
 - The editor offers One Calendar's list: None, at the start, 5, 10, 15, 30 and 45 minutes, 1, 2,
-  3, 4, 6, 12 and 18 hours, 1 and 2 days, 1 week. Several reminders stay allowed, as on the laptop
+  3, 4, 6, 12 and 18 hours, 1 and 2 days, 1 week; and, past its list, 3 days and
+  2 weeks. Several reminders stay allowed, as on the laptop
   ("+" adds one).
 
 ### 3. Month view like One Calendar's

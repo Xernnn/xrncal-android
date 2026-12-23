@@ -39,9 +39,9 @@ class RemindersTest {
     }
 
     @Test
-    fun offersOneCalendarsReminderList() {
+    fun offersOneCalendarsReminderListWithThreeDaysAndTwoWeeks() {
         assertEquals(
-            listOf("0 minutes", "5 minutes", "10 minutes", "15 minutes", "30 minutes", "45 minutes", "1 hour", "2 hours", "3 hours", "4 hours", "6 hours", "12 hours", "18 hours", "1 day", "2 days", "1 week"),
+            listOf("0 minutes", "5 minutes", "10 minutes", "15 minutes", "30 minutes", "45 minutes", "1 hour", "2 hours", "3 hours", "4 hours", "6 hours", "12 hours", "18 hours", "1 day", "2 days", "3 days", "1 week", "2 weeks"),
             Reminders.ONE_CALENDAR_CHOICES.map { Reminders.choiceLabel(it) },
         )
         assertEquals("None", Reminders.choiceLabel(null))

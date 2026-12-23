@@ -47,6 +47,20 @@ class AlarmsTest {
         assertTrue(text.contains("TRIGGER:-P1D\r\n"))
     }
 
+    /** Every reminder offered is written as a plain duration any calendar reads, and comes back the same. */
+    @Test
+    fun everyOfferedReminderComesBackAsItWasWritten() {
+        for (m in Reminders.ONE_CALENDAR_CHOICES) {
+            val ev = vevent()
+            Alarms.write(ev, listOf(EventReminder(m)), "Visa")
+            assertEquals(listOf(EventReminder(m)), Alarms.read(ev))
+        }
+        val far = vevent()
+        Alarms.write(far, listOf(EventReminder(4320), EventReminder(20160)), "Visa")
+        val text = ICalWriter.write(far)
+        assertTrue(text, text.contains("TRIGGER:-P3D\r\n") && text.contains("TRIGGER:-P14D\r\n"))
+    }
+
     @Test
     fun writesNoneAsNoAlarmAndDropsTheOldNoneMarker() {
         val ev = vevent("BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nEND:VALARM\r\n")

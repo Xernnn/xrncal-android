@@ -84,8 +84,8 @@ object Reminders {
     /** How many days before an all-day event's day a reminder [minutes] before its midnight rings. */
     private fun daysAhead(minutes: Int) = (minutes + DAY - 1) / DAY
 
-    /** One Calendar's reminder list, in minutes before: at the start, minutes, hours, days and a week. */
-    val ONE_CALENDAR_CHOICES = listOf(0, 5, 10, 15, 30, 45, 60, 120, 180, 240, 360, 720, 1080, 1440, 2880, 10080)
+    /** The reminders offered, in minutes before: One Calendar's list, at the start to a week, with three days and two weeks. */
+    val ONE_CALENDAR_CHOICES = listOf(0, 5, 10, 15, 30, 45, 60, 120, 180, 240, 360, 720, 1080, 1440, 2880, 4320, 10080, 20160)
 
     /** One Calendar's words for a reminder: "None", "0 minutes", "15 minutes", "1 hour", "12 hours", "1 day", "1 week". */
     fun choiceLabel(minutes: Int?): String = when {
