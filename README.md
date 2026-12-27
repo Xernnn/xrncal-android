@@ -6,12 +6,10 @@ CalDAV, and shows the Vietnamese lunar date on every day. It is the phone side o
 calendars from the same CalDAV server, so an event made on one shows on the other. Kotlin and
 Jetpack Compose, minimum Android 12.
 
-**Status:** in daily use: since 1.0.0 (26 Nov 2026) it has replaced One Calendar on the owner's
-phone, 1.1 brought the agenda widget's day chips, and 1.2.0 brought "This and following" edits,
-a sync that can no longer empty the phone, and reminders that ring on time when the server is slow;
-1.2.1 shows every all-day event in the week and day views, and 1.2.2 shows every year the
-calendars hold, as the laptop does, not only the last three, in every view and in search, and
-moves a series' weekdays and end with it as the laptop does.
+**Status:** version 1.16.0, in daily use: since 1.0.0 (26 Nov 2026) it has replaced One Calendar on
+the owner's phone. December brought alarms, templates and dismissed reminders shared with the
+laptop, dragging as on the laptop, the weather in the list, the meeting link, links in an event's
+description, "until it starts" as a snooze, and the icon's shortcuts.
 [docs/spec.md](docs/spec.md) says what each phase holds, what is left for later, and which of One
 Calendar's layouts it copies.
 
@@ -40,12 +38,12 @@ Calendar's layouts it copies.
   all-day, start and end in any time zone, One Calendar's compact repeat form (monthly on the
   date, the nth weekday or the last), reminders,
   description; **hold and drag** an event to move it in the week, day and month views, by its
-  bottom edge to end it later or sooner, or between the all-day strip and the hours (Undo after); **templates** (Save as template keeps an event, and a new one's Template row starts from it); Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
+  bottom edge to end it later or sooner, or between the all-day strip and the hours (Undo after); **templates** (Save as template keeps an event, and a new one's Template row starts from it; the laptop app has the same list); Copy, Share as text (title, date, time, place, for a chat) or as .ics, Delete
   with Undo. One date of a repeating event, that date and
   the ones after it, or all.
 - **Colours**: One Calendar's palette; a calendar's colour is written to the server, so the
   laptop shows it too.
-- **Reminders** as notifications at their minute (exact alarms) with Open, Snooze (some minutes, or until the event starts), and
+- **Reminders**, up to two weeks before, as notifications at their minute (exact alarms) with Open, Snooze (some minutes, or until the event starts), and
   Join when the event has a meeting link (set on the laptop; a row of the editor opens it too), set again
   after every sync and after a reboot, each calendar on a **notification channel** of its own, so
   Android's settings can make one ring through and keep another silent. As in One Calendar, an
