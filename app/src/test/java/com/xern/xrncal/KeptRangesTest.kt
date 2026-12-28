@@ -51,6 +51,20 @@ class KeptRangesTest {
         assertEquals(emptyList<String>(), titles())
     }
 
+    /** The reminders are set again after every sync, over five weeks of every calendar's dates. */
+    @Test
+    fun whatTheRemindersReadIsKeptToo() = runBlocking {
+        store.putCalendar(CalendarEntity("cal", CalendarEntity.LOCAL, "Phone", 0, shown = false))
+        events.create("cal", draft("Dentist"))
+        val all = events.occurrences(from, to, onlyShown = false)
+        assertEquals(1, all.count { it.title == "Dentist" })
+        assertSame(all, events.occurrences(from, to, onlyShown = false))
+        // The calendar is hidden: the views' answer is another one.
+        assertEquals(emptyList<String>(), titles())
+        events.create("cal", draft("Piano"))
+        assertEquals(setOf("Dentist", "Piano"), events.occurrences(from, to, onlyShown = false).filter { it.calendarId == "cal" }.map { it.title }.toSet())
+    }
+
     @Test
     fun theZoneAndTheHolidaysAreReadAgain() = runBlocking {
         store.putCalendar(CalendarEntity("cal", CalendarEntity.LOCAL, "Phone", 0))

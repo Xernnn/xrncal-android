@@ -212,10 +212,11 @@ class SyncEngine(
             val old = stored[d.href]
             // A colour picked here and not yet on the server (or refused by it) stays.
             val color = if (old != null && old.colorState != CalendarEntity.COLOR_SERVER) old.color else d.color ?: old?.color ?: Palette.pick(i)
-            store.putCalendar(
-                old?.copy(name = d.name, color = color, readOnly = d.readOnly)
-                    ?: CalendarEntity(d.href, CalendarEntity.CALDAV, d.name, color, d.readOnly, sortKey = "%03d".format(i)),
-            )
+            val now = old?.copy(name = d.name, color = color, readOnly = d.readOnly)
+                ?: CalendarEntity(d.href, CalendarEntity.CALDAV, d.name, color, d.readOnly, sortKey = "%03d".format(i))
+            // Nearly every sync finds nothing new, and must not have the views, the widgets and
+            // the reminders read everything again.
+            if (now != old) store.putCalendar(now)
         }
         for (id in stored.keys - keep) {
             val unsent = store.inCalendar(id).any { (it.dirty && !it.deleted) || it.problem != null }
