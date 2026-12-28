@@ -9,12 +9,14 @@ import com.xern.xrncal.data.ResourceEntity
 import com.xern.xrncal.data.RoomCalendarStore
 import com.xern.xrncal.data.Settings
 import com.xern.xrncal.domain.Edits
+import com.xern.xrncal.domain.IcsFiles
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -65,5 +67,33 @@ class RoomStoreTest {
         store.removeGone(work, listOf("${work}a.ics", "${work}c.ics"))
         assertEquals(listOf("A copy", "B, changed here", "Mine"), titles())
         assertEquals(listOf("a", "b", "mine"), store.uids().map { it.uid }.sorted())
+    }
+
+    /** Android hands a row over in a window of two megabytes; one that didn't fit stopped the app at every start. */
+    @Test
+    fun anEventTooLargeForARowDoesNotStopTheRest() = runBlocking {
+        store.putCalendar(CalendarEntity(work, CalendarEntity.CALDAV, "Work", 0))
+        val photo = "ATTACH;ENCODING=BASE64;VALUE=BINARY:" + "QUJD".repeat(600_000) + "\r\n"
+        store.applyServer(work, listOf(item("a", "1", ics("a", "Small")), item("b", "1", ics("b", "Photo", photo))))
+        assertTrue("Small" in titles())
+        // Not asked for again at every sync.
+        assertEquals(2, store.stored(work).size)
+        // Its owner takes the photo out.
+        store.applyServer(work, listOf(item("b", "2", ics("b", "No photo"))))
+        assertEquals(listOf("No photo", "Small"), titles())
+    }
+
+    /** The same from a file another app handed over: the rest of it is imported. */
+    @Test
+    fun anImportLeavesOutAnEventTooLargeForARow() = runBlocking {
+        val here = events.localCalendar()
+        val photo = "ATTACH;ENCODING=BASE64;VALUE=BINARY:" + "QUJD".repeat(600_000) + "\r\n"
+        val day = LocalDate.of(2026, 12, 3)
+        val file = listOf(
+            IcsFiles.FileEvent("a", "Small", day, day, ics("a", "Small")),
+            IcsFiles.FileEvent("b", "Photo", day, day, ics("b", "Photo", photo)),
+        )
+        assertEquals(EventRepository.ImportResult(1, 0), events.import(here.id, file))
+        assertEquals(listOf("Small"), titles())
     }
 }

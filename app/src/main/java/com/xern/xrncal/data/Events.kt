@@ -361,9 +361,9 @@ class EventRepository(
         require(!cal.readOnly) { "read-only calendar" }
         val (here, elsewhere) = store.uids().partition { it.calendarId == calendarId && !it.deleted }
         val plan = IcsFiles.plan(events, calendarId, here.map { it.uid }.toSet(), elsewhere.map { it.uid }.toSet())
-        store.saveLocal(plan.add.map { ResourceEntity(ResourceEntity.newId(), calendarId, ics = it.ics) })
-        if (plan.add.isNotEmpty()) changed()
-        ImportResult(plan.add.size, plan.alreadyThere)
+        val added = store.saveLocal(plan.add.map { ResourceEntity.indexed(ResourceEntity(ResourceEntity.newId(), calendarId, ics = it.ics)) }.filter { it.fits })
+        if (added.isNotEmpty()) changed()
+        ImportResult(added.size, plan.alreadyThere)
     }
 
     /** The iCalendar text to share for [occ]: its resource, or a holiday written as an event. */

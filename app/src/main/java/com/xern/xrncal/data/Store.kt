@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.utf8Size
 
 /**
  * A calendar: a CalDAV collection (its URL is its id), the phone's own, or a subscription to a
@@ -103,7 +104,33 @@ data class ResourceEntity(
     /** Counts changes made here, so a push only marks done what it actually sent. */
     val version: Long = 0,
 ) {
+    /** Whether Android can read this row back: see [ROW_BYTES]. */
+    val fits: Boolean
+        get() {
+            val texts = listOfNotNull(ics, serverIcs, search, title, uid)
+            // Three bytes a letter at most, so nearly every one is told without counting.
+            return texts.sumOf { it.length * 3L } <= ROW_BYTES || texts.sumOf { it.utf8Size() } <= ROW_BYTES
+        }
+
+    /**
+     * This row as it can be kept. Of one too large the server's address and version stay, so it isn't
+     * downloaded again at every sync and is read again once it changes there, and nothing is shown of it.
+     */
+    fun fitting(): ResourceEntity = when {
+        fits -> this
+        serverIcs != null -> copy(serverIcs = null).fitting()
+        dirty -> throw IllegalArgumentException("event too large")
+        else -> copy(ics = "", title = "", search = "", recurring = false, rangeStart = Long.MAX_VALUE, rangeEnd = Long.MIN_VALUE)
+    }
+
     companion object {
+        /**
+         * Android hands rows over in a window of two megabytes, and one that doesn't fit fails the
+         * whole read: an event with a photo in its text stopped every view, the widgets and the
+         * reminders, at each start.
+         */
+        const val ROW_BYTES = 1_900_000L
+
         const val CONFLICT = "conflict"
         const val GONE = "gone"
 
@@ -473,7 +500,7 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
         override suspend fun byHrefKey(calendarId: String, key: String) = res.byHrefKey(calendarId, key)
         override suspend fun byUid(calendarId: String, uid: String) = res.byUid(calendarId, uid)
         override suspend fun known(calendarId: String, keys: List<String>, uids: List<String>) = res.known(calendarId, keys, uids)
-        override suspend fun put(r: ResourceEntity) = res.put(r)
+        override suspend fun put(r: ResourceEntity) = res.put(r.fitting())
         override suspend fun delete(id: String) = res.delete(id)
         override suspend fun clear(calendarId: String) = res.deleteCalendar(calendarId)
         override suspend fun hasCalendar(id: String) = cal.get(id) != null
