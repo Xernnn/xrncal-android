@@ -46,8 +46,7 @@ object IcsFiles {
     /** [text] read in [zone]; a single event's reminders are its own, or [defaults] for a new event when it has none. */
     fun read(text: String, zone: ZoneId, defaults: Reminders.Defaults): Read {
         return try {
-            val root = ICalParser.parse(text)
-            if (!root.name.equals("VCALENDAR", true)) return Read.Unreadable(NOT_CALENDAR)
+            val root = calendar(text) ?: return Read.Unreadable(NOT_CALENDAR)
             val res = ParsedResource(root, zone)
             when (res.events.size) {
                 0 -> Read.Unreadable(NO_EVENTS)
@@ -55,7 +54,8 @@ object IcsFiles {
                 else -> {
                     val groups = LinkedHashMap<String, MutableList<EventView>>()
                     res.events.forEachIndexed { i, v -> groups.getOrPut(v.uid.ifEmpty { "\u0000$i" }) { mutableListOf() } += v }
-                    Read.Many(groups.values.map { fileEvent(root, it, zone) })
+                    val blocks = root.children("VTIMEZONE")
+                    Read.Many(groups.values.map { fileEvent(root, blocks, it, zone) })
                 }
             }
         } catch (e: RuntimeException) {
@@ -95,18 +95,24 @@ object IcsFiles {
      * is left out.
      */
     fun events(text: String, zone: ZoneId): List<FileEvent>? = try {
-        val root = ICalParser.parse(text)
-        if (!root.name.equals("VCALENDAR", true)) {
-            null
-        } else {
+        calendar(text)?.let { root ->
             val res = ParsedResource(root, zone)
+            val blocks = root.children("VTIMEZONE")
             val groups = LinkedHashMap<String, MutableList<EventView>>()
             res.events.forEachIndexed { i, v -> if (v.start != null) groups.getOrPut(v.uid.ifEmpty { "\u0000$i" }) { mutableListOf() } += v }
             // One event that can't be read doesn't cost the rest.
-            groups.values.mapNotNull { runCatching { fileEvent(root, it, zone) }.getOrNull() }
+            groups.values.mapNotNull { runCatching { fileEvent(root, blocks, it, zone) }.getOrNull() }
         }
     } catch (e: RuntimeException) {
         null
+    }
+
+    /** The calendar [text] holds, or its calendars as one, where it has several; null when what it holds is something else. */
+    private fun calendar(text: String): Component? {
+        val all = ICalParser.roots(text).filter { it.name.equals("VCALENDAR", true) }
+        val first = all.firstOrNull() ?: return null
+        for (more in all.drop(1)) first.components += more.components
+        return first
     }
 
     /** The UID an event another calendar holds takes when imported into [calendar]: the same each time. */
@@ -128,7 +134,7 @@ object IcsFiles {
         return EventDraft(v.title, false, start.toLocalDate(), start.toLocalTime(), end.toLocalDate(), end.toLocalTime(), eventZone, rule, reminders, v.location, notes, v.color)
     }
 
-    private fun fileEvent(root: Component, group: List<EventView>, zone: ZoneId): FileEvent {
+    private fun fileEvent(root: Component, blocks: List<Component>, group: List<EventView>, zone: ZoneId): FileEvent {
         val main = group.firstOrNull { it.recurrenceId == null } ?: group.first()
         val s = main.start!!
         val first: LocalDate
@@ -144,7 +150,7 @@ object IcsFiles {
         val cal = Component("VCALENDAR", mutableListOf(Property("VERSION", value = "2.0"), Property("PRODID", value = root.prop("PRODID")?.value ?: Edits.PRODID)))
         root.prop("CALSCALE")?.let { cal.properties += it.copy() }
         val tzids = group.flatMap { tzidsIn(it.component) }.toSet()
-        for (tz in root.children("VTIMEZONE")) if (tz.prop("TZID")?.value?.trim() in tzids) cal.components += tz.copy()
+        for (tz in blocks) if (tz.prop("TZID")?.value?.trim() in tzids) cal.components += tz.copy()
         for (v in group) cal.components += v.component.copy()
         Edits.ensureZones(cal)
         return FileEvent(main.uid, main.title, first, last, ICalWriter.write(cal))

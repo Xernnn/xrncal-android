@@ -126,7 +126,10 @@ object ICalParser {
     private const val MAX_DEPTH = 32
 
     /** The outermost component of [text] (a VCALENDAR, for any calendar resource). */
-    fun parse(text: String): Component {
+    fun parse(text: String): Component = roots(text).first()
+
+    /** Every outermost component of [text], one at least: some programs write a VCALENDAR for each event (RFC 5545 3.4 allows it). */
+    fun roots(text: String): List<Component> {
         if (text.length > MAX_CHARS) throw ICalParseException("too large")
         val roots = mutableListOf<Component>()
         val stack = ArrayDeque<Component>()
@@ -149,7 +152,8 @@ object ICalParser {
             }
         }
         if (stack.isNotEmpty()) throw ICalParseException("${stack.last().name} is never closed")
-        return roots.firstOrNull() ?: throw ICalParseException("no component")
+        if (roots.isEmpty()) throw ICalParseException("no component")
+        return roots
     }
 
     /** The logical lines: a line starting with a space or a tab continues the one before (RFC 5545 3.1). */

@@ -113,6 +113,15 @@ class IcsFilesTest {
         assertEquals(IcsFiles.Read.Unreadable(IcsFiles.NO_EVENTS), IcsFiles.read(ics("BEGIN:VTODO", "UID:t", "SUMMARY:Task", "END:VTODO"), sydney, defaults))
     }
 
+    /** RFC 5545 3.4 lets one file hold calendars one after another; exports put together from more than one do. */
+    @Test
+    fun aFileOfSeveralCalendarsIsReadWhole() {
+        fun one(uid: String, day: String) = ics("BEGIN:VEVENT", "UID:$uid", "SUMMARY:$uid", "DTSTART;VALUE=DATE:$day", "END:VEVENT")
+        val both = one("budget", "20261201") + one("review", "20261208")
+        assertEquals(listOf("budget", "review"), (IcsFiles.read(both, sydney, defaults) as IcsFiles.Read.Many).events.map { it.uid })
+        assertEquals(listOf("budget", "review"), Feeds.entries(both, "c", sydney)!!.map { it.uid })
+    }
+
     @Test
     fun eventsWithoutAUidEachGetTheirOwn() {
         val text = ics(
