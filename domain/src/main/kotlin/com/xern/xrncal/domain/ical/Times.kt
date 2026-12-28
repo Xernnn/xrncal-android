@@ -1,5 +1,6 @@
 package com.xern.xrncal.domain.ical
 
+import com.xern.xrncal.domain.Recurrence
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -12,7 +13,7 @@ import java.time.zone.ZoneOffsetTransition
 import java.time.zone.ZoneOffsetTransitionRule
 import java.time.zone.ZoneRules
 import org.dmfs.rfc5545.DateTime
-import org.dmfs.rfc5545.recur.RecurrenceRule
+import org.dmfs.rfc5545.recur.Freq
 
 /**
  * A DATE or DATE-TIME value as it is written: a calendar day ([time] null), or a clock time that is
@@ -166,7 +167,13 @@ class Zones(private val blocks: Map<String, Component> = emptyMap(), val floatin
 
         fun localOf(instant: Instant, rules: ZoneRules): LocalDateTime = LocalDateTime.ofEpochSecond(instant.epochSecond, instant.nano, rules.getOffset(instant))
 
-        /** Offsets from a VTIMEZONE's observances, worked out to 2100; after that the last one carries on. */
+        /** A change every year from 1601, where Outlook's zones begin, to 2100. */
+        private const val MAX_ONSETS = 500
+
+        /**
+         * Offsets from a VTIMEZONE's observances, worked out to 2100; after that the last one
+         * carries on. A rule that isn't a yearly one, as every real zone's is, isn't followed.
+         */
         fun fromVtimezone(tz: Component): ZoneRules {
             data class Onset(val at: Instant, val from: ZoneOffset, val to: ZoneOffset)
             val onsets = mutableListOf<Onset>()
@@ -180,10 +187,11 @@ class Zones(private val blocks: Map<String, Component> = emptyMap(), val floatin
                 obs.props("RDATE").forEach { p -> ICalTime.list(p).forEach { starts += it.local } }
                 obs.prop("RRULE")?.value?.let { rule ->
                     val _ = runCatching {
-                        val wall = floatingUntil(rule) { utc -> utc.plusSeconds(from.totalSeconds.toLong()) }
-                        val it = RecurrenceRule(wall).iterator(DateTime(start.year, start.monthValue - 1, start.dayOfMonth, start.hour, start.minute, start.second))
+                        val yearly = Recurrence.parse(floatingUntil(rule) { utc -> utc.plusSeconds(from.totalSeconds.toLong()) })
+                        if (yearly.freq != Freq.YEARLY) return@runCatching
+                        val it = yearly.iterator(DateTime(start.year, start.monthValue - 1, start.dayOfMonth, start.hour, start.minute, start.second))
                         var n = 0
-                        while (it.hasNext() && n++ < 400) {
+                        while (it.hasNext() && n++ < MAX_ONSETS) {
                             val d = it.nextDateTime()
                             val local = LocalDateTime.of(d.year, d.month + 1, d.dayOfMonth, d.hours, d.minutes, d.seconds)
                             if (local.isAfter(horizon)) break
