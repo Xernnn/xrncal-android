@@ -90,6 +90,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The same screen by the name this app's own notifications, widgets and shortcuts use
+             (MainActivity.FROM_HERE). Not exported: what they ask is not any app's to ask. -->
+        <activity-alias
+            android:name=".FromHere"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <!-- What other apps hand the calendar: "add to calendar" (CalendarContract's insert intent)
              opens the editor on a new event; an .ics file its one event, or an import of several.
              Not singleTask: it runs in the asking app's task, so ✓ or ✕ goes back to that app;

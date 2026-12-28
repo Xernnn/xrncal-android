@@ -130,7 +130,7 @@ class HomeScreenAskTest {
     fun theShortcutsPassWhatIsAskedOnToTheCalendar() {
         val way = Robolectric.buildActivity(ShortcutActivity::class.java, Intent().putExtra(MainActivity.ASK, "search")).create().get()
         val next = Shadows.shadowOf(way).nextStartedActivity
-        assertEquals(MainActivity::class.java.name to "search", next.component?.className to next.getStringExtra(MainActivity.ASK))
+        assertEquals(MainActivity.FROM_HERE to "search", next.component?.className to next.getStringExtra(MainActivity.ASK))
         // Not CLEAR_TASK: the calendar comes back with what it has open.
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, next.flags)
         assertTrue(way.isFinishing)

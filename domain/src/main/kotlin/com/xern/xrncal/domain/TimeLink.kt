@@ -15,8 +15,8 @@ object TimeLink {
     /** The moment the link names, or null for any other address. */
     fun at(uri: String): Instant? = PATTERN.matchEntire(uri.trim())?.groupValues?.get(1)?.toLongOrNull()?.let(Instant::ofEpochMilli)
 
-    /** The day the link names in [zone], or null for any other address. */
-    fun day(uri: String, zone: ZoneId): LocalDate? = at(uri)?.let { runCatching { it.atZone(zone).toLocalDate() }.getOrNull() }
+    /** The day the link names in [zone], or null for any other address, or a day in no year a calendar has. */
+    fun day(uri: String, zone: ZoneId): LocalDate? = at(uri)?.let { runCatching { it.atZone(zone).toLocalDate() }.getOrNull() }?.takeIf { it.year in 1..9999 }
 
     /** [text] as an event's UID, or null when it can't be one. */
     fun uid(text: String?): String? = text?.takeIf(UID::matches)

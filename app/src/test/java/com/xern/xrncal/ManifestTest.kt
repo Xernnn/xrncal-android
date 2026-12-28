@@ -177,6 +177,16 @@ class ManifestTest {
         assertEquals("singleTask", activity(".MainActivity").getAttributeNS(ANDROID, "launchMode"))
     }
 
+    /** What this app's own notifications and widgets ask comes by a name no other app may send to. */
+    @Test
+    fun theAppsOwnDoorIsNotExported() {
+        val door = named("activity-alias").single()
+        assertEquals(MainActivity.FROM_HERE, BuildConfig.APPLICATION_ID + door.getAttributeNS(ANDROID, "name"))
+        assertEquals("false", door.getAttributeNS(ANDROID, "exported"))
+        assertEquals(".MainActivity", door.getAttributeNS(ANDROID, "targetActivity"))
+        assertEquals(0, door.getElementsByTagName("intent-filter").length)
+    }
+
     /** Each shortcut on the icon starts this app's own screen, asking for something it knows. */
     @Test
     fun theIconsShortcutsAskForWhatTheAppKnows() {

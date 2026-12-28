@@ -91,7 +91,7 @@ object WakeNotes {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(
             context, code,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN, wake.resourceId).putExtra(MainActivity.START, wake.start).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            MainActivity.fromHere(context).putExtra(MainActivity.OPEN, wake.resourceId).putExtra(MainActivity.START, wake.start).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             flags,
         )
         val take = PendingIntent.getBroadcast(context, code, intent(context, wake), flags)

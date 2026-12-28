@@ -185,7 +185,7 @@ class AgendaWidgetTest {
         fun week(i: android.content.Intent) = i.getLongExtra(MainActivity.WEEK, 0)
         // A day's date, one of its events, and the row around them: that day's week.
         val date = tap(row.findViewById(R.id.day_date))
-        assertEquals(MainActivity::class.java.name, date.component?.className)
+        assertEquals(MainActivity.FROM_HERE, date.component?.className)
         assertEquals(thursday.toEpochDay(), week(date))
         assertNull(date.getStringExtra(MainActivity.OPEN))
         val chip = tap(row.findViewById<android.view.ViewGroup>(R.id.day_events).getChildAt(2).findViewById(R.id.chip))
@@ -203,7 +203,7 @@ class AgendaWidgetTest {
         for ((name, events) in listOf("agenda-plus" to fortnight, "agenda-plus-empty" to emptyList())) {
             val root = draw(name, input(dark, events), h = 187, clicks = true)
             val add = tap(root.findViewById(R.id.widget_add))
-            assertEquals(MainActivity::class.java.name, add.component?.className)
+            assertEquals(MainActivity.FROM_HERE, add.component?.className)
             assertEquals("new", add.getStringExtra(MainActivity.ASK))
             assertTrue(!add.hasExtra(MainActivity.WEEK))
             // The rest of the widget still opens the week.

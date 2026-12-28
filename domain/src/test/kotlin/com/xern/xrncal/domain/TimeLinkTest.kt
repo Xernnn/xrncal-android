@@ -24,6 +24,8 @@ class TimeLinkTest {
         assertNull(TimeLink.day("content://com.android.calendar/events/12", sydney))
         assertNull(TimeLink.day("https://example.com/time/1796083200000", sydney))
         assertNull(TimeLink.day("content://com.android.calendar/time/", sydney))
+        // A moment millions of years on: no page can be drawn for it.
+        assertNull(TimeLink.day("content://com.android.calendar/time/999999999999999999", sydney))
     }
 
     @Test
