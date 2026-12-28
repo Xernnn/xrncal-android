@@ -303,7 +303,7 @@ class SyncEngine(
 
     /** Reads what changed on the server: (taken, removed). */
     private suspend fun pull(dav: CalDav, cal: CalendarEntity, ctag: String?): Pair<Int, Int> {
-        val stored = store.inCalendar(cal.id).filter { it.hrefKey != null }.associateBy { it.hrefKey!! }
+        val stored = store.stored(cal.id).associateBy { it.hrefKey }
         fun isNew(item: DavItem) = stored[ResourceEntity.keyOf(item.href)]?.let { it.etag == null || it.etag != item.etag } ?: true
         val canSync = cal.syncToken != CalendarEntity.NO_SYNC_COLLECTION
         // With the stored token; one the server no longer knows is dropped for a whole listing.

@@ -359,10 +359,9 @@ class EventRepository(
     suspend fun import(calendarId: String, events: List<IcsFiles.FileEvent>): ImportResult = withContext(work) {
         val cal = store.calendar(calendarId) ?: error("no calendar $calendarId")
         require(!cal.readOnly) { "read-only calendar" }
-        val rows = store.calendars().flatMap { store.inCalendar(it.id) }
-        val (here, elsewhere) = rows.partition { it.calendarId == calendarId && !it.deleted }
+        val (here, elsewhere) = store.uids().partition { it.calendarId == calendarId && !it.deleted }
         val plan = IcsFiles.plan(events, calendarId, here.map { it.uid }.toSet(), elsewhere.map { it.uid }.toSet())
-        for (e in plan.add) store.saveLocal(ResourceEntity(ResourceEntity.newId(), calendarId, ics = e.ics))
+        store.saveLocal(plan.add.map { ResourceEntity(ResourceEntity.newId(), calendarId, ics = it.ics) })
         if (plan.add.isNotEmpty()) changed()
         ImportResult(plan.add.size, plan.alreadyThere)
     }
