@@ -112,16 +112,21 @@ object Occurrences {
             val overrides = res.overridesOf(uid)
             val excluded = master?.let { exdateKeys(it) } ?: emptySet()
             val overridden = HashSet<String>()
+            val changed = mutableListOf<Pair<ICalTime, Occurrence>>()
             for (o in overrides) {
                 val rid = o.recurrenceId ?: continue
                 val key = ridKey(rid, master ?: o, res.zones)
                 overridden += key
                 if (o.cancelled || key in excluded) continue
                 val occ = single(o, resourceId, calendarId, zone, rangeStart, rangeEnd, from, to, rid, recurring = master != null, exception = true) ?: continue
-                // A change of a date the series no longer has (left past its end by "delete this
-                // and following" elsewhere, or by a rule changed without it) belongs to no date of
-                // it, and the laptop doesn't show one either.
-                if (master != null && master.isSeries && !master.cancelled && !hasDate(master, rid, res.zones)) continue
+                changed += rid to occ
+            }
+            // A change of a date the series no longer has (left past its end by "delete this
+            // and following" elsewhere, or by a rule changed without it) belongs to no date of
+            // it, and the laptop doesn't show one either.
+            val has = if (master != null && master.isSeries && !master.cancelled && changed.isNotEmpty()) datesAmong(master, changed.map { it.first }, res.zones, budget) else null
+            for ((rid, occ) in changed) {
+                if (has != null && rid !in has) continue
                 // The laptop writes a series' link on the series alone.
                 out += if (occ.link == null) occ.copy(link = master?.link) else occ
             }
@@ -181,27 +186,30 @@ object Occurrences {
     }
 
     /**
-     * Whether series [m] still has the date [rid] names: its first, an RDATE, or one its rule makes
-     * (before its UNTIL, within its COUNT). A rule this won't expand can't say, so it has them all.
+     * Those of [rids] that name a date series [m] still has: its first, an RDATE, or one its rule
+     * makes (before its UNTIL, within its COUNT). A rule this won't expand can't say, so it has them
+     * all. One walk over the dates between them, on [budget]: a walk for each let a series of a
+     * thousand changed dates, days apart, take a thousand times what one costs.
      */
-    private fun hasDate(m: EventView, rid: ICalTime, zones: Zones): Boolean {
+    private fun datesAmong(m: EventView, rids: List<ICalTime>, zones: Zones, budget: Recurrence.Budget?): Set<ICalTime> {
         m.rrule?.let { rule ->
             try {
                 Recurrence.parse(rule)
             } catch (e: Recurrence.Unexpandable) {
-                return true
+                return rids.toSet()
             }
         }
         // A bare date names a day, and a timed series has that date if one of its times falls on it.
-        val byDay = m.allDay || rid.isDate
-        val wanted = if (byDay) "D" + rid.date else ridKey(rid, m, zones)
-        val (at, until) = if (byDay) {
-            val start = Zones.instantOf(rid.date.atStartOfDay(), m.rules)
-            start to Zones.instantOf(rid.date.plusDays(1).atStartOfDay(), m.rules).minusSeconds(1)
-        } else {
-            rid.instant(zones).let { it to it }
-        }
-        return seriesDates(m, at, until, rid.date, rid.date, null).any { d -> (if (byDay) "D" + localDate(d, m) else ridKey(d, m, zones)) == wanted }
+        fun byDay(rid: ICalTime) = m.allDay || rid.isDate
+        fun from(rid: ICalTime) = if (byDay(rid)) Zones.instantOf(rid.date.atStartOfDay(), m.rules) else rid.instant(zones)
+        fun until(rid: ICalTime) = if (byDay(rid)) Zones.instantOf(rid.date.plusDays(1).atStartOfDay(), m.rules).minusSeconds(1) else rid.instant(zones)
+        // These dates are looked up, not shown: they take of the calendar's work, not of its dates.
+        val work = budget?.let { Recurrence.Budget(it.remaining) }
+        val dates = seriesDates(m, rids.minOf(::from), rids.maxOf(::until), rids.minOf { it.date }, rids.maxOf { it.date }, work)
+        if (budget != null) budget.remaining = work!!.remaining
+        val days = dates.mapTo(HashSet()) { localDate(it, m) }
+        val keys = dates.mapTo(HashSet()) { ridKey(it, m, zones) }
+        return rids.filterTo(HashSet()) { if (byDay(it)) it.date in days else ridKey(it, m, zones) in keys }
     }
 
     private fun localDate(rid: ICalTime, m: EventView): LocalDate =

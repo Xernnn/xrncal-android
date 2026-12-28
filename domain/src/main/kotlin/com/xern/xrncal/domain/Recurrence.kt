@@ -27,6 +27,9 @@ import org.dmfs.rfc5545.recur.RecurrenceRule
 object Recurrence {
     const val MAX_RULE_LENGTH = 512
     const val MAX_TIMES_PER_DAY = 24
+
+    /** Every 100,000th day is once in 273 years: the first date is the only one anybody meets. */
+    const val MAX_INTERVAL = 100_000
     const val SERIES_WORK_FLOOR = 5_000L
     const val SERIES_WORK_PER_DAY = 64L
     const val MAX_WALK_DAYS = 40L * 366
@@ -61,6 +64,9 @@ object Recurrence {
         val times = listOf(RecurrenceRule.Part.BYHOUR, RecurrenceRule.Part.BYMINUTE, RecurrenceRule.Part.BYSECOND)
             .fold(1) { n, part -> n * (parsed.getByPart(part)?.size?.takeIf { it > 0 } ?: 1) }
         if (times > MAX_TIMES_PER_DAY) throw Unexpandable("too many times a day")
+        // lib-recur steps through an interval's days or months, and near the largest number never
+        // comes to its second date.
+        if (parsed.interval > MAX_INTERVAL) throw Unexpandable("its dates are centuries apart")
         return parsed
     }
 

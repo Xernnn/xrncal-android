@@ -17,8 +17,13 @@ data class IcalDuration(val days: Long, val seconds: Long) {
     val totalMinutes: Long get() = days * 1440 + seconds / 60
 
     companion object {
-        private val PATTERN = Regex("""^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$""")
+        // Ten digits at most, which no real one has, so that no sum here overflows.
+        private val PATTERN = Regex("""^([+-])?P(?:(\d{1,10})W)?(?:(\d{1,10})D)?(?:T(?:(\d{1,10})H)?(?:(\d{1,10})M)?(?:(\d{1,10})S)?)?$""")
 
+        /** A thousand years, the laptop's limit: past any event, and still a date java.time can count to. */
+        private const val MAX_SECONDS = 1000L * 366 * 86_400
+
+        /** Null for text that isn't one, and for one nothing lasts (P999999999W). */
         fun parse(text: String?): IcalDuration? {
             val m = PATTERN.matchEntire(text?.trim()?.uppercase() ?: return null) ?: return null
             if (m.groupValues.drop(2).all { it.isEmpty() }) return null
@@ -26,6 +31,7 @@ data class IcalDuration(val days: Long, val seconds: Long) {
             fun n(i: Int) = m.groupValues[i].toLongOrNull() ?: 0
             val days = n(2) * 7 + n(3)
             val seconds = n(4) * 3600 + n(5) * 60 + n(6)
+            if (days * 86_400 + seconds > MAX_SECONDS) return null
             return IcalDuration(sign * days, sign * seconds)
         }
 
