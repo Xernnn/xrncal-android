@@ -45,6 +45,9 @@ object InsertRequest {
 
     private const val DAY_MS = 86_400_000L
 
+    /** The end of the year 9999, the last a calendar resource can name. */
+    private const val LAST_MS = 253_402_300_799_000L
+
     /**
      * The draft [extras] describe, in [zone] unless they name the event's own. Times left out are a
      * new event's (the next hour, [minutes] long); an all-day event covers the days its times fall
@@ -104,13 +107,13 @@ object InsertRequest {
         return if (local.toLocalTime() == LocalTime.MIDNIGHT) local.toLocalDate().minusDays(1) else local.toLocalDate()
     }
 
-    /** A time in milliseconds, as a long, an int or digits; null when missing or not a time. */
+    /** A time in milliseconds, as a long, an int or digits; null when missing or not a time a calendar has. */
     private fun millis(value: Any?): Long? = when (value) {
         is Long -> value
         is Int -> value.toLong()
         is String -> value.trim().toLongOrNull()
         else -> null
-    }?.takeIf { it > 0 }
+    }?.takeIf { it in 1..LAST_MS }
 
     private fun flag(value: Any?): Boolean = when (value) {
         is Boolean -> value

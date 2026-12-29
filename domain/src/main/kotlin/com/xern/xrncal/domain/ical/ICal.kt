@@ -122,8 +122,14 @@ object ICalParser {
     /** A whole calendar with thousands of events is a few MB; past this it isn't a calendar resource. */
     const val MAX_CHARS = 8 * 1024 * 1024
 
+    /** Components in one another: a real file has three (a calendar, an event, its alarm). Copying and writing go down one call at a time. */
+    private const val MAX_DEPTH = 32
+
     /** The outermost component of [text] (a VCALENDAR, for any calendar resource). */
-    fun parse(text: String): Component {
+    fun parse(text: String): Component = roots(text).first()
+
+    /** Every outermost component of [text], one at least: some programs write a VCALENDAR for each event (RFC 5545 3.4 allows it). */
+    fun roots(text: String): List<Component> {
         if (text.length > MAX_CHARS) throw ICalParseException("too large")
         val roots = mutableListOf<Component>()
         val stack = ArrayDeque<Component>()
@@ -135,6 +141,7 @@ object ICalParser {
                     val c = Component(prop.value.trim().uppercase())
                     stack.lastOrNull()?.components?.add(c)
                     stack.addLast(c)
+                    if (stack.size > MAX_DEPTH) throw ICalParseException("components in components without end")
                 }
                 prop.name.equals("END", true) -> {
                     val open = stack.removeLastOrNull() ?: throw ICalParseException("END:${prop.value} without BEGIN")
@@ -145,7 +152,8 @@ object ICalParser {
             }
         }
         if (stack.isNotEmpty()) throw ICalParseException("${stack.last().name} is never closed")
-        return roots.firstOrNull() ?: throw ICalParseException("no component")
+        if (roots.isEmpty()) throw ICalParseException("no component")
+        return roots
     }
 
     /** The logical lines: a line starting with a space or a tab continues the one before (RFC 5545 3.1). */

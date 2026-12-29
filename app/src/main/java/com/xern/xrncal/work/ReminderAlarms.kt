@@ -225,7 +225,7 @@ object ReminderNotes {
         val open = PendingIntent.getActivity(
             context,
             ring.key.hashCode(),
-            Intent(context, MainActivity::class.java)
+            MainActivity.fromHere(context)
                 .putExtra(MainActivity.OPEN, o.resourceId)
                 .putExtra(MainActivity.START, o.start.toEpochMilli())
                 .putExtra(MainActivity.REMINDER, true)

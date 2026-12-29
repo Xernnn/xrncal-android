@@ -101,6 +101,15 @@ class InsertRequestTest {
     }
 
     @Test
+    fun aTimeNoCalendarHasIsLeftOut() {
+        val fresh = draft()
+        for (never in listOf(Long.MAX_VALUE, 253_402_300_800_000L, -1L)) {
+            for (allDay in listOf(false, true)) assertEquals("$never", draft(InsertRequest.ALL_DAY to allDay).startDate, draft(InsertRequest.BEGIN to never, InsertRequest.END to never, InsertRequest.ALL_DAY to allDay).startDate)
+            assertEquals(fresh.end, draft(InsertRequest.BEGIN to never, InsertRequest.END to never).end)
+        }
+    }
+
+    @Test
     fun aNewEventStartsAtTheNextHour() {
         val d = NewEvents.draft(LocalDate.of(2026, 11, 24), null, now, sydney, 60)
         assertEquals(LocalTime.of(13, 0), d.startTime)

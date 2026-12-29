@@ -334,6 +334,7 @@ class DismissalsTest {
         assertEquals("Gym" to nine.toEpochMilli(), swiped.getStringExtra("id") to swiped.getLongExtra("start", 0))
         val opened = Shadows.shadowOf(shown.getValue("Gym").notification.contentIntent).savedIntent
         assertTrue(opened.getBooleanExtra(MainActivity.REMINDER, false))
+        assertEquals(MainActivity.FROM_HERE, opened.component?.className)
 
         val android = ReminderNotes.AndroidShade(context)
         val gym = android.showing().single()

@@ -103,6 +103,12 @@ object TitleSuggestions {
      */
     private fun matchKey(text: String): String = normalize(TitleEmoji.withoutLeading(text))
 
+    /** A stored title as [normalize] and [matchKey] have it. */
+    private class Keys(val title: String, val match: String)
+
+    /** Kept from one key typed to the next: folding a thousand titles again at each was nearly all of what one cost. */
+    private val KEYS = Remembered { Keys(normalize(it), matchKey(it)) }
+
     private val RRULE_PREFIX = Regex("^RRULE:", RegexOption.IGNORE_CASE)
 
     private fun ruleParts(rrule: String): Map<String, String> {
@@ -280,12 +286,10 @@ object TitleSuggestions {
         val groups = LinkedHashMap<String, Group>()
 
         for (sample in ordered) {
-            val key = normalize(sample.title)
-            if (key.isEmpty()) continue
-            val matched = matchKey(sample.title)
-            if (matchWeight(matched, normalizedQuery) == 0.0) continue
+            val keys = KEYS[sample.title]
+            if (keys.title.isEmpty() || matchWeight(keys.match, normalizedQuery) == 0.0) continue
 
-            val group = groups.getOrPut(key) { Group(JsText.trim(sample.title), matched, sample.start) }
+            val group = groups.getOrPut(keys.title) { Group(JsText.trim(sample.title), keys.match, sample.start) }
             group.samples += sample
             group.uses += estimateOccurrences(sample.rrule, sample.start, windowStart, now)
             val lastUsed = effectiveLastUsed(sample.rrule, sample.start, now)

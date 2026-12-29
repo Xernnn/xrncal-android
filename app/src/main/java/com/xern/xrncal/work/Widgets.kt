@@ -157,7 +157,7 @@ object Widgets {
 
     /** A widget's tap anywhere but on a day: the app's Week view on this week. */
     private fun openApp(context: Context, code: Int): PendingIntent = PendingIntent.getActivity(
-        context, code, Intent(context, MainActivity::class.java).putExtra(MainActivity.WEEK, MainActivity.THIS_WEEK).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        context, code, MainActivity.fromHere(context).putExtra(MainActivity.WEEK, MainActivity.THIS_WEEK).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -286,7 +286,7 @@ object Widgets {
             views.setOnClickPendingIntent(R.id.widget_add, newEvent(context))
             // The fill-in on each day, its date and its events names the day; the template must be mutable to take them.
             val template = PendingIntent.getActivity(
-                context, 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                context, 2, MainActivity.fromHere(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             views.setPendingIntentTemplate(R.id.widget_list, template)

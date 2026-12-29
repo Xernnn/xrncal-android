@@ -65,6 +65,18 @@ class FirstSyncTest {
         assertTrue("the store moved on $moves times", moves <= 6)
     }
 
+    /** Every half hour and each time the app is opened: the views, widgets and reminders read again only for news. */
+    @Test
+    fun aSyncThatFindsNothingNewLeavesTheStoreAsItWas() = runBlocking {
+        val server = Server((1..3).associate { n -> "${work}event-$n.ics" to ("\"e$n\"" to ics("event-$n", "Event $n", n)) }.toMutableMap())
+        val store = MemoryCalendarStore()
+        val engine = SyncEngine(store, account, client = { server })
+        assertEquals(3, engine.sync().pulled)
+        val before = store.revision.value
+        assertEquals(0, engine.sync().pulled)
+        assertEquals(before, store.revision.value)
+    }
+
     @Test
     fun aChangeHereStillWinsOverTheServersCopyInItsBatch() = runBlocking {
         val items = (1..3).associate { n -> "${work}event-$n.ics" to ("\"e$n\"" to ics("event-$n", "Event $n", n)) }.toMutableMap()

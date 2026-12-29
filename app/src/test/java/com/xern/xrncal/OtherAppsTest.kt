@@ -69,7 +69,10 @@ class OtherAppsTest {
             zone, Reminders.Defaults(15, 720),
         ) as IcsFiles.Read.Many
 
+        val before = store.revision.value
         assertEquals(EventRepository.ImportResult(added = 2, alreadyThere = 1), events.import("home", file.events))
+        // In one step: the views read again once, not once for each event.
+        assertEquals(1, store.revision.value - before)
         assertEquals(1, changes)
         val added = store.inCalendar("home").filter { it.id != "r1" }
         assertEquals(setOf("Year review", "Picnic"), added.map { it.title }.toSet())

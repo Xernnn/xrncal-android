@@ -28,12 +28,16 @@ object TextLinks {
 
     /** Without the punctuation of the sentence it stands in. */
     private fun trimEnd(match: String): String {
-        var s = match
-        while (s.isNotEmpty()) {
-            val last = s.last()
-            if (last in ".,;:!?'’‘*" || (last == ')' && s.count { it == '(' } < s.count { it == ')' })) s = s.dropLast(1) else break
+        var end = match.length
+        // Counted once: again for each bracket taken off, a long row of them in an invitation's
+        // notes held the editor up for minutes.
+        var unopened = match.count { it == ')' } - match.count { it == '(' }
+        while (end > 0) {
+            val last = match[end - 1]
+            if (last == ')' && unopened > 0) unopened-- else if (last !in ".,;:!?'’‘*") break
+            end--
         }
-        return s
+        return match.substring(0, end)
     }
 
     private fun linkOf(text: String): String? {

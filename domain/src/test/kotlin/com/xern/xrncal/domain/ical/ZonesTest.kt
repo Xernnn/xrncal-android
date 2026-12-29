@@ -108,6 +108,32 @@ class ZonesTest {
         assertEquals(Instant.parse("2026-12-01T14:00:00Z"), ICalTime.parse("20261201T090000", "Eastern (made up)")!!.instant(z))
     }
 
+    /** Outlook's zones have changed by the same two rules since 1601; one it names itself is known by its block alone. */
+    @Test
+    fun aZoneOfOutlooksOwnNameHasItsSummerTimeToday() {
+        val block = ICalParser.parse(
+            "BEGIN:VTIMEZONE\nTZID:Customized Time Zone\n" +
+                "BEGIN:STANDARD\nDTSTART:16010101T030000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\nEND:STANDARD\n" +
+                "BEGIN:DAYLIGHT\nDTSTART:16010101T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\nEND:DAYLIGHT\nEND:VTIMEZONE\n",
+        )
+        val z = Zones.of(Component("VCALENDAR", components = mutableListOf(block)), ZoneId.of("Asia/Ho_Chi_Minh"))
+        fun at(clock: String) = ICalTime.parse(clock, "Customized Time Zone")!!.instant(z)
+        assertEquals(Instant.parse("1999-07-01T07:00:00Z"), at("19990701T090000"))
+        for (year in listOf(2026, 2027, 2060)) {
+            assertEquals(Instant.parse("$year-07-01T07:00:00Z"), at("${year}0701T090000"))
+            assertEquals(Instant.parse("$year-12-01T08:00:00Z"), at("${year}1201T090000"))
+        }
+    }
+
+    @Test(timeout = 10_000)
+    fun aZoneThatChangesByNoYearlyRuleIsReadWithoutFollowingIt() {
+        for (rule in listOf("FREQ=SECONDLY", "FREQ=DAILY;INTERVAL=2147483647", "FREQ=MONTHLY;INTERVAL=2147483647")) {
+            val block = ICalParser.parse("BEGIN:VTIMEZONE\nTZID:Made up\nBEGIN:STANDARD\nDTSTART:16010101T000000\nTZOFFSETFROM:+0700\nTZOFFSETTO:+0700\nRRULE:$rule\nEND:STANDARD\nEND:VTIMEZONE\n")
+            val z = Zones.of(Component("VCALENDAR", components = mutableListOf(block)), ZoneOffset.UTC)
+            assertEquals(rule, Instant.parse("2026-12-01T02:00:00Z"), ICalTime.parse("20261201T090000", "Made up")!!.instant(z))
+        }
+    }
+
     @Test
     fun aTimeInTheSpringGapMovesOnAndARepeatedOneIsTheFirst() {
         val sydney = ZoneId.of("Australia/Sydney").rules

@@ -28,8 +28,17 @@ import org.json.JSONObject
  * left out.
  */
 class XrnClock(private val context: Context) : ClockLink {
+    /**
+     * The clock app, and not another that took its provider's name while it isn't installed: that
+     * one would be told the events' titles and times. The permission alone doesn't tell them apart,
+     * since this app may be the one that defines it.
+     */
     override val there: Boolean
-        get() = context.packageManager.resolveContentProvider(AUTHORITY, 0) != null && context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
+        get() {
+            val pm = context.packageManager
+            val app = pm.resolveContentProvider(AUTHORITY, 0)?.packageName ?: return false
+            return pm.checkSignatures(context.packageName, app) == PackageManager.SIGNATURE_MATCH && context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
+        }
 
     /** Waits for the other app, so not on the main thread. */
     override fun set(wakes: List<Wake>): List<Long>? = runCatching {
@@ -82,7 +91,7 @@ object WakeNotes {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(
             context, code,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN, wake.resourceId).putExtra(MainActivity.START, wake.start).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            MainActivity.fromHere(context).putExtra(MainActivity.OPEN, wake.resourceId).putExtra(MainActivity.START, wake.start).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             flags,
         )
         val take = PendingIntent.getBroadcast(context, code, intent(context, wake), flags)

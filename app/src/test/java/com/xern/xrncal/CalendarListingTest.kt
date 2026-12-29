@@ -31,6 +31,7 @@ class CalendarListingTest {
     @Volatile private var homeStatus = 207
     @Volatile private var listed = listOf("work", "trips", "home")
     private val puts = mutableListOf<String>()
+    private val connections = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
 
     private val store = MemoryCalendarStore()
     private val account = MemoryAccount()
@@ -54,6 +55,7 @@ class CalendarListingTest {
 
     private fun answer(ex: HttpExchange) {
         val _ = ex.requestBody.readBytes()
+        connections += ex.remoteAddress.port
         val path = ex.requestURI.path
         val (status, body) = when {
             ex.requestMethod == "PROPFIND" && path == homePath -> homeStatus to (if (homeStatus == 207) listing() else "")
@@ -160,6 +162,14 @@ class CalendarListingTest {
         engine.sync()
         assertEquals(listOf("$homePath" + "work/work-1.ics"), puts)
         assertTrue(!workEdit()!!.dirty)
+    }
+
+    /** A sync follows every edit, and each connection of its own costs a handshake. */
+    @Test
+    fun oneSyncAfterAnotherGoesOverTheSameConnection() = runBlocking {
+        synced()
+        repeat(3) { engine.sync() }
+        assertEquals(1, connections.size)
     }
 
     @Test

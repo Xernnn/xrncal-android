@@ -58,6 +58,9 @@ object LocationSuggestions {
         var uses = 0
     }
 
+    /** A stored place's spelling and what it is matched by, kept from one key typed to the next. */
+    private val KEYS = Remembered { place -> JsText.collapse(JsText.trim(place)).let { it to TextFold.forMatch(it) } }
+
     /** The spelling seen most; the newest one when several are level. */
     private fun mainSpelling(spellings: Map<String, Int>): String {
         var best = ""
@@ -93,8 +96,7 @@ object LocationSuggestions {
         val groups = LinkedHashMap<String, Group>()
 
         for (sample in ordered) {
-            val spelling = JsText.collapse(JsText.trim(sample.location))
-            val key = TextFold.forMatch(spelling)
+            val (spelling, key) = KEYS[sample.location]
             if (key.isEmpty() || TitleSuggestions.matchWeight(key, folded) == 0.0) continue
 
             val group = groups.getOrPut(key) { Group(sample.start) }

@@ -24,11 +24,14 @@ class TextLinksTest {
         "ftp://example.com xhttps://example.com tel:*%2306%23 tel:12 mailto:alex mailto:a%0ab@example.com" to emptyList(),
         "https://example.com\\@evil.example" to listOf("https://example.com"),
         "https://example.com/a\u202egpj.exe" to listOf("https://example.com/a"),
+        // A row of brackets nobody opened: counted once, not again for each one taken off.
+        "https://example.com/a" + ")".repeat(100_000) to listOf("https://example.com/a"),
+        "https://example.com/((a" + ")".repeat(100_000) + "." to listOf("https://example.com/((a))"),
         "Hotel: 555 1234, 3pm. No links here" to emptyList(),
         "" to emptyList(),
     )
 
-    @Test
+    @Test(timeout = 5_000)
     fun findsWhatTheLaptopFinds() {
         for ((text, links) in samples) assertEquals(text, links, TextLinks.of(text))
     }

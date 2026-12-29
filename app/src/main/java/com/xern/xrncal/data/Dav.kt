@@ -106,13 +106,7 @@ class OkCalDav(address: String, private val user: String, private val password: 
         require(baseUri.scheme == "https" || (baseUri.scheme == "http" && local)) { "The address must start with https://" }
     }
 
-    private val http = client ?: OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    private val http = client ?: shared
 
     private val xml = "application/xml; charset=utf-8".toMediaType()
     private val calendar = "text/calendar; charset=utf-8".toMediaType()
@@ -347,6 +341,20 @@ class OkCalDav(address: String, private val user: String, private val password: 
     }
 
     companion object {
+        /**
+         * One for every sync, so one soon after another (each edit has its own) goes over the
+         * connection already open: a client of its own made each a new one, with its handshake.
+         */
+        private val shared: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build()
+        }
+
         const val MULTIGET_BATCH = 100
         const val MAX_BYTES = 200L * 1024 * 1024
 

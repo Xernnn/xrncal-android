@@ -52,22 +52,22 @@ class EventRepository(
     }
 
     /** What a range of dates was read at: anything that changes its answer. */
-    private data class RangeKey(val from: LocalDate, val to: LocalDate, val revision: Long, val zone: ZoneId, val holidays: Set<String>, val holidayColors: Map<String, Int>, val historyYears: Int, val day: LocalDate)
+    private data class RangeKey(val from: LocalDate, val to: LocalDate, val onlyShown: Boolean, val revision: Long, val zone: ZoneId, val holidays: Set<String>, val holidayColors: Map<String, Int>, val historyYears: Int, val day: LocalDate)
 
-    /** The last ranges read for the views, so a page seen again, or a view changed to, has its events in its first frame. */
+    /** The last ranges read, so a page seen again, or a view changed to, has its events in its first frame, and the reminders, set again after every sync, aren't worked out again when nothing changed. */
     private val ranges = object : LinkedHashMap<RangeKey, List<Occurrence>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RangeKey, List<Occurrence>>) = size > KEPT_RANGES
     }
 
-    private fun rangeKey(from: LocalDate, to: LocalDate): RangeKey {
+    private fun rangeKey(from: LocalDate, to: LocalDate, onlyShown: Boolean): RangeKey {
         val s = settings()
         val z = zone()
         // The history's edge moves on with the clock; a day is near enough.
-        return RangeKey(from, to, store.revision.value, z, s.holidays, s.holidayColors, s.historyYears, clock().atZone(z).toLocalDate())
+        return RangeKey(from, to, onlyShown, store.revision.value, z, s.holidays, s.holidayColors, s.historyYears, clock().atZone(z).toLocalDate())
     }
 
     /** The shown calendars' dates from [from] to [to] if they have been read and nothing changed since, without waiting. */
-    fun ready(from: LocalDate, to: LocalDate): List<Occurrence>? = rangeKey(from, to).let { k -> synchronized(ranges) { ranges[k] } }
+    fun ready(from: LocalDate, to: LocalDate): List<Occurrence>? = rangeKey(from, to, true).let { k -> synchronized(ranges) { ranges[k] } }
 
     /** [r] parsed: from the cache when it holds this version, else read (and kept, if [keep]). */
     private fun parse(r: ResourceEntity, z: ZoneId, keep: Boolean = true): ParsedResource? {
@@ -119,11 +119,10 @@ class EventRepository(
 
     /** Every date from [from] to [to] (inclusive) of the shown calendars, holidays included. */
     suspend fun occurrences(from: LocalDate, to: LocalDate, onlyShown: Boolean = true): List<Occurrence> {
-        if (!onlyShown) return read(from, to, false)
         // The key is taken before reading: a change that comes in while it runs has another revision, and is read again.
-        val key = rangeKey(from, to)
+        val key = rangeKey(from, to, onlyShown)
         synchronized(ranges) { ranges[key] }?.let { return it }
-        return read(from, to, true).also { synchronized(ranges) { ranges[key] = it } }
+        return read(from, to, onlyShown).also { synchronized(ranges) { ranges[key] = it } }
     }
 
     private suspend fun read(from: LocalDate, to: LocalDate, onlyShown: Boolean): List<Occurrence> = withContext(work) {
@@ -360,12 +359,11 @@ class EventRepository(
     suspend fun import(calendarId: String, events: List<IcsFiles.FileEvent>): ImportResult = withContext(work) {
         val cal = store.calendar(calendarId) ?: error("no calendar $calendarId")
         require(!cal.readOnly) { "read-only calendar" }
-        val rows = store.calendars().flatMap { store.inCalendar(it.id) }
-        val (here, elsewhere) = rows.partition { it.calendarId == calendarId && !it.deleted }
+        val (here, elsewhere) = store.uids().partition { it.calendarId == calendarId && !it.deleted }
         val plan = IcsFiles.plan(events, calendarId, here.map { it.uid }.toSet(), elsewhere.map { it.uid }.toSet())
-        for (e in plan.add) store.saveLocal(ResourceEntity(ResourceEntity.newId(), calendarId, ics = e.ics))
-        if (plan.add.isNotEmpty()) changed()
-        ImportResult(plan.add.size, plan.alreadyThere)
+        val added = store.saveLocal(plan.add.map { ResourceEntity.indexed(ResourceEntity(ResourceEntity.newId(), calendarId, ics = it.ics)) }.filter { it.fits })
+        if (added.isNotEmpty()) changed()
+        ImportResult(added.size, plan.alreadyThere)
     }
 
     /** The iCalendar text to share for [occ]: its resource, or a holiday written as an event. */
@@ -468,7 +466,7 @@ class EventRepository(
         private const val DAY = 86_400_000L
 
         /** Enough for the pages either side of the open one, in each view. */
-        private const val KEPT_RANGES = 16
+        private const val KEPT_RANGES = 20
         const val SERVER_GROUP = "server"
         const val LOCAL_GROUP = "local"
         const val HOLIDAY_GROUP = "holidays"

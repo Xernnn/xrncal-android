@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.utf8Size
 
 /**
  * A calendar: a CalDAV collection (its URL is its id), the phone's own, or a subscription to a
@@ -103,7 +104,33 @@ data class ResourceEntity(
     /** Counts changes made here, so a push only marks done what it actually sent. */
     val version: Long = 0,
 ) {
+    /** Whether Android can read this row back: see [ROW_BYTES]. */
+    val fits: Boolean
+        get() {
+            val texts = listOfNotNull(ics, serverIcs, search, title, uid)
+            // Three bytes a letter at most, so nearly every one is told without counting.
+            return texts.sumOf { it.length * 3L } <= ROW_BYTES || texts.sumOf { it.utf8Size() } <= ROW_BYTES
+        }
+
+    /**
+     * This row as it can be kept. Of one too large the server's address and version stay, so it isn't
+     * downloaded again at every sync and is read again once it changes there, and nothing is shown of it.
+     */
+    fun fitting(): ResourceEntity = when {
+        fits -> this
+        serverIcs != null -> copy(serverIcs = null).fitting()
+        dirty -> throw IllegalArgumentException("event too large")
+        else -> copy(ics = "", title = "", search = "", recurring = false, rangeStart = Long.MAX_VALUE, rangeEnd = Long.MIN_VALUE)
+    }
+
     companion object {
+        /**
+         * Android hands rows over in a window of two megabytes, and one that doesn't fit fails the
+         * whole read: an event with a photo in its text stopped every view, the widgets and the
+         * reminders, at each start.
+         */
+        const val ROW_BYTES = 1_900_000L
+
         const val CONFLICT = "conflict"
         const val GONE = "gone"
 
@@ -137,12 +164,22 @@ interface CalendarDao {
     suspend fun delete(id: String)
 }
 
+/** What the sync compares with the server's list: a resource's address and version, without its text. */
+data class Stored(val href: String?, val hrefKey: String, val etag: String?)
+
+/** What a server's copy may take the place of ([CalendarStore.applyServer]), without its text. */
+data class Known(val id: String, val href: String?, val hrefKey: String?, val uid: String, val dirty: Boolean, val problem: String?, val version: Long)
+
+/** Which calendar has which event, without the events. */
+data class HeldUid(val calendarId: String, val uid: String, val deleted: Boolean)
+
 @Dao
 interface ResourceDao {
     @Query("SELECT * FROM resources WHERE id = :id")
     suspend fun get(id: String): ResourceEntity?
 
-    @Query("SELECT * FROM resources WHERE calendarId = :calendarId AND hrefKey = :key LIMIT 1")
+    // The plus keeps SQLite off the calendar's index, by which it read the calendar through.
+    @Query("SELECT * FROM resources WHERE +calendarId = :calendarId AND hrefKey = :key LIMIT 1")
     suspend fun byHrefKey(calendarId: String, key: String): ResourceEntity?
 
     @Query("SELECT * FROM resources WHERE calendarId = :calendarId AND uid = :uid AND uid != '' ORDER BY dirty LIMIT 1")
@@ -150,6 +187,15 @@ interface ResourceDao {
 
     @Query("SELECT * FROM resources WHERE calendarId = :calendarId")
     suspend fun inCalendar(calendarId: String): List<ResourceEntity>
+
+    @Query("SELECT href, hrefKey, etag FROM resources WHERE calendarId = :calendarId AND hrefKey IS NOT NULL")
+    suspend fun stored(calendarId: String): List<Stored>
+
+    @Query("SELECT id, href, hrefKey, uid, dirty, problem, version FROM resources WHERE calendarId = :calendarId AND (hrefKey IN (:keys) OR (uid IN (:uids) AND uid != '')) ORDER BY dirty")
+    suspend fun known(calendarId: String, keys: List<String>, uids: List<String>): List<Known>
+
+    @Query("SELECT calendarId, uid, deleted FROM resources")
+    suspend fun uids(): List<HeldUid>
 
     @Query("SELECT * FROM resources WHERE calendarId = :calendarId AND dirty = 1")
     suspend fun dirty(calendarId: String): List<ResourceEntity>
@@ -226,6 +272,10 @@ abstract class CalendarStore {
 
     abstract suspend fun resource(id: String): ResourceEntity?
     abstract suspend fun inCalendar(calendarId: String): List<ResourceEntity>
+
+    /** The resources of [calendarId] the server has an address for: a calendar's text is megabytes, and the sync only compares ETags. */
+    abstract suspend fun stored(calendarId: String): List<Stored>
+    abstract suspend fun uids(): List<HeldUid>
     abstract suspend fun dirty(calendarId: String): List<ResourceEntity>
     abstract suspend fun inRange(calendars: List<String>, from: Long, to: Long): List<ResourceEntity>
     abstract suspend fun matching(calendars: List<String>, word: String): List<ResourceEntity>
@@ -246,6 +296,8 @@ abstract class CalendarStore {
         suspend fun get(id: String): ResourceEntity?
         suspend fun byHrefKey(calendarId: String, key: String): ResourceEntity?
         suspend fun byUid(calendarId: String, uid: String): ResourceEntity?
+        /** The rows of [calendarId] at one of [keys] or with one of [uids], those not changed here first. */
+        suspend fun known(calendarId: String, keys: List<String>, uids: List<String>): List<Known>
         suspend fun put(r: ResourceEntity)
         suspend fun delete(id: String)
         /** Every resource of [calendarId] gone. */
@@ -254,12 +306,16 @@ abstract class CalendarStore {
     }
 
     /** A change made here: kept, and marked to be sent. */
-    suspend fun saveLocal(r: ResourceEntity): ResourceEntity = atomically {
-        val before = get(r.id)
-        val next = ResourceEntity.indexed(r).copy(dirty = true, version = (before?.version ?: r.version) + 1)
-        put(next)
-        next
-    }.also { changed() }
+    suspend fun saveLocal(r: ResourceEntity): ResourceEntity = saveLocal(listOf(r)).single()
+
+    /** Several made at once (an import), in one step: the screens read again once for the lot. */
+    suspend fun saveLocal(all: List<ResourceEntity>): List<ResourceEntity> {
+        if (all.isEmpty()) return emptyList()
+        val indexed = all.map(ResourceEntity::indexed)
+        return atomically {
+            indexed.map { r -> r.copy(dirty = true, version = (get(r.id)?.version ?: r.version) + 1).also { put(it) } }
+        }.also { changed() }
+    }
 
     /** Deleted here: a resource never sent just goes; one on the server waits to be deleted there. */
     suspend fun deleteLocal(id: String) {
@@ -320,21 +376,25 @@ abstract class CalendarStore {
         }
         if (fresh.isEmpty()) return 0
         val taken = atomically {
+            // Read once for them all: no index finds a UID, so each event of a first sync read
+            // the calendar through, twice.
+            val byKey = HashMap<String, Known>()
+            val byUid = HashMap<String, Known>()
+            for (k in known(calendarId, fresh.map { it.hrefKey!! }, fresh.map { it.uid })) {
+                k.hrefKey?.let { byKey.putIfAbsent(it, k) }
+                if (k.uid.isNotEmpty()) byUid.putIfAbsent(k.uid, k)
+            }
             var n = 0
             for (f in fresh) {
                 val key = f.hrefKey!!
-                val known = byHrefKey(calendarId, key) ?: byUid(calendarId, f.uid)?.takeIf { it.href == null || it.hrefKey == key }
-                when {
-                    known == null -> {
-                        put(f)
-                        n++
-                    }
-                    known.dirty || known.problem != null -> Unit
-                    else -> {
-                        put(f.copy(id = known.id, version = known.version))
-                        n++
-                    }
-                }
+                val known = byKey[key] ?: byUid[f.uid]?.takeIf { it.href == null || it.hrefKey == key }
+                if (known != null && (known.dirty || known.problem != null)) continue
+                val row = if (known == null) f else f.copy(id = known.id, version = known.version)
+                put(row)
+                n++
+                val now = Known(row.id, row.href, row.hrefKey, row.uid, dirty = false, problem = null, version = row.version)
+                byKey[key] = now
+                if (row.uid.isNotEmpty()) byUid[row.uid] = now
             }
             n
         }
@@ -427,6 +487,8 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
 
     override suspend fun resource(id: String) = res.get(id)
     override suspend fun inCalendar(calendarId: String) = res.inCalendar(calendarId)
+    override suspend fun stored(calendarId: String) = res.stored(calendarId)
+    override suspend fun uids() = res.uids()
     override suspend fun dirty(calendarId: String) = res.dirty(calendarId)
     override suspend fun inRange(calendars: List<String>, from: Long, to: Long) = if (calendars.isEmpty()) emptyList() else res.inRange(calendars, from, to)
     override suspend fun matching(calendars: List<String>, word: String) = if (calendars.isEmpty()) emptyList() else res.matching(calendars, word)
@@ -437,7 +499,8 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
         override suspend fun get(id: String) = res.get(id)
         override suspend fun byHrefKey(calendarId: String, key: String) = res.byHrefKey(calendarId, key)
         override suspend fun byUid(calendarId: String, uid: String) = res.byUid(calendarId, uid)
-        override suspend fun put(r: ResourceEntity) = res.put(r)
+        override suspend fun known(calendarId: String, keys: List<String>, uids: List<String>) = res.known(calendarId, keys, uids)
+        override suspend fun put(r: ResourceEntity) = res.put(r.fitting())
         override suspend fun delete(id: String) = res.delete(id)
         override suspend fun clear(calendarId: String) = res.deleteCalendar(calendarId)
         override suspend fun hasCalendar(id: String) = cal.get(id) != null
@@ -472,6 +535,8 @@ class MemoryCalendarStore : CalendarStore() {
 
     override suspend fun resource(id: String) = mutex.withLock { rows[id] }
     override suspend fun inCalendar(calendarId: String) = mutex.withLock { rows.values.filter { it.calendarId == calendarId } }
+    override suspend fun stored(calendarId: String) = mutex.withLock { rows.values.filter { it.calendarId == calendarId && it.hrefKey != null }.map { Stored(it.href, it.hrefKey!!, it.etag) } }
+    override suspend fun uids() = mutex.withLock { rows.values.map { HeldUid(it.calendarId, it.uid, it.deleted) } }
     override suspend fun dirty(calendarId: String) = mutex.withLock { rows.values.filter { it.calendarId == calendarId && it.dirty } }
     override suspend fun inRange(calendars: List<String>, from: Long, to: Long) =
         mutex.withLock { rows.values.filter { !it.deleted && it.calendarId in calendars && it.rangeStart < to && it.rangeEnd > from } }
@@ -484,6 +549,9 @@ class MemoryCalendarStore : CalendarStore() {
         override suspend fun get(id: String) = rows[id]
         override suspend fun byHrefKey(calendarId: String, key: String) = rows.values.firstOrNull { it.calendarId == calendarId && it.hrefKey == key }
         override suspend fun byUid(calendarId: String, uid: String) = rows.values.filter { it.calendarId == calendarId && it.uid == uid && uid.isNotEmpty() }.minByOrNull { if (it.dirty) 1 else 0 }
+        override suspend fun known(calendarId: String, keys: List<String>, uids: List<String>) =
+            rows.values.filter { it.calendarId == calendarId && (it.hrefKey in keys || (it.uid.isNotEmpty() && it.uid in uids)) }.sortedBy { if (it.dirty) 1 else 0 }
+                .map { Known(it.id, it.href, it.hrefKey, it.uid, it.dirty, it.problem, it.version) }
         override suspend fun put(r: ResourceEntity) {
             rows[r.id] = r
         }
