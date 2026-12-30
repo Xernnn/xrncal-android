@@ -114,13 +114,14 @@ data class ResourceEntity(
 
     /**
      * This row as it can be kept. Of one too large the server's address and version stay, so it isn't
-     * downloaded again at every sync and is read again once it changes there, and nothing is shown of it.
+     * downloaded again at every sync and is read again once it changes there, and nothing is shown of it
+     * but its count ([CalendarStore.tooLarge], which knows it by [NEVER]).
      */
     fun fitting(): ResourceEntity = when {
         fits -> this
         serverIcs != null -> copy(serverIcs = null).fitting()
         dirty -> throw IllegalArgumentException("event too large")
-        else -> copy(ics = "", title = "", search = "", recurring = false, rangeStart = Long.MAX_VALUE, rangeEnd = Long.MIN_VALUE)
+        else -> copy(ics = "", title = "", search = "", recurring = false, rangeStart = NEVER, rangeEnd = Long.MIN_VALUE)
     }
 
     companion object {
@@ -130,6 +131,9 @@ data class ResourceEntity(
          * reminders, at each start.
          */
         const val ROW_BYTES = 1_900_000L
+
+        /** The start of the span of an event too large to keep: no date is in it, and no other row's starts there. */
+        const val NEVER = Long.MAX_VALUE
 
         const val CONFLICT = "conflict"
         const val GONE = "gone"
@@ -173,6 +177,9 @@ data class Known(val id: String, val href: String?, val hrefKey: String?, val ui
 /** Which calendar has which event, without the events. */
 data class HeldUid(val calendarId: String, val uid: String, val deleted: Boolean)
 
+/** How many events of a calendar are too large to keep ([ResourceEntity.fitting]). */
+data class TooLarge(val calendarId: String, val count: Int)
+
 @Dao
 interface ResourceDao {
     @Query("SELECT * FROM resources WHERE id = :id")
@@ -196,6 +203,10 @@ interface ResourceDao {
 
     @Query("SELECT calendarId, uid, deleted FROM resources")
     suspend fun uids(): List<HeldUid>
+
+    // The index on the span answers it alone: no event's text is read.
+    @Query("SELECT calendarId, COUNT(*) AS count FROM resources WHERE rangeStart = :start GROUP BY calendarId")
+    suspend fun tooLarge(start: Long): List<TooLarge>
 
     @Query("SELECT * FROM resources WHERE calendarId = :calendarId AND dirty = 1")
     suspend fun dirty(calendarId: String): List<ResourceEntity>
@@ -276,6 +287,9 @@ abstract class CalendarStore {
     /** The resources of [calendarId] the server has an address for: a calendar's text is megabytes, and the sync only compares ETags. */
     abstract suspend fun stored(calendarId: String): List<Stored>
     abstract suspend fun uids(): List<HeldUid>
+
+    /** How many events of each calendar are left out for their size; none for a calendar without any. */
+    abstract suspend fun tooLarge(): Map<String, Int>
     abstract suspend fun dirty(calendarId: String): List<ResourceEntity>
     abstract suspend fun inRange(calendars: List<String>, from: Long, to: Long): List<ResourceEntity>
     abstract suspend fun matching(calendars: List<String>, word: String): List<ResourceEntity>
@@ -489,6 +503,7 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
     override suspend fun inCalendar(calendarId: String) = res.inCalendar(calendarId)
     override suspend fun stored(calendarId: String) = res.stored(calendarId)
     override suspend fun uids() = res.uids()
+    override suspend fun tooLarge() = res.tooLarge(ResourceEntity.NEVER).associate { it.calendarId to it.count }
     override suspend fun dirty(calendarId: String) = res.dirty(calendarId)
     override suspend fun inRange(calendars: List<String>, from: Long, to: Long) = if (calendars.isEmpty()) emptyList() else res.inRange(calendars, from, to)
     override suspend fun matching(calendars: List<String>, word: String) = if (calendars.isEmpty()) emptyList() else res.matching(calendars, word)
@@ -537,6 +552,7 @@ class MemoryCalendarStore : CalendarStore() {
     override suspend fun inCalendar(calendarId: String) = mutex.withLock { rows.values.filter { it.calendarId == calendarId } }
     override suspend fun stored(calendarId: String) = mutex.withLock { rows.values.filter { it.calendarId == calendarId && it.hrefKey != null }.map { Stored(it.href, it.hrefKey!!, it.etag) } }
     override suspend fun uids() = mutex.withLock { rows.values.map { HeldUid(it.calendarId, it.uid, it.deleted) } }
+    override suspend fun tooLarge() = mutex.withLock { rows.values.filter { it.rangeStart == ResourceEntity.NEVER }.groupingBy { it.calendarId }.eachCount() }
     override suspend fun dirty(calendarId: String) = mutex.withLock { rows.values.filter { it.calendarId == calendarId && it.dirty } }
     override suspend fun inRange(calendars: List<String>, from: Long, to: Long) =
         mutex.withLock { rows.values.filter { !it.deleted && it.calendarId in calendars && it.rangeStart < to && it.rangeEnd > from } }
@@ -553,7 +569,7 @@ class MemoryCalendarStore : CalendarStore() {
             rows.values.filter { it.calendarId == calendarId && (it.hrefKey in keys || (it.uid.isNotEmpty() && it.uid in uids)) }.sortedBy { if (it.dirty) 1 else 0 }
                 .map { Known(it.id, it.href, it.hrefKey, it.uid, it.dirty, it.problem, it.version) }
         override suspend fun put(r: ResourceEntity) {
-            rows[r.id] = r
+            rows[r.id] = r.fitting()
         }
         override suspend fun delete(id: String) {
             rows.remove(id)

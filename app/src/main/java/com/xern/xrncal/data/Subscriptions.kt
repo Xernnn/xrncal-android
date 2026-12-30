@@ -66,8 +66,8 @@ class OkFeeds(client: OkHttpClient? = null) : FeedClient {
     }
 }
 
-/** A subscription as Accounts lists it. */
-data class Subscription(val id: String, val name: String, val color: Int, val host: String, val refreshedAt: Long, val error: String?)
+/** A subscription as Accounts lists it; [tooLarge]: how many of its events are left out for their size. */
+data class Subscription(val id: String, val name: String, val color: Int, val host: String, val refreshedAt: Long, val error: String?, val tooLarge: Int = 0)
 
 /**
  * The calendars subscribed to by link (docs/spec.md, "Subscriptions"), as the laptop has them: each
@@ -81,8 +81,11 @@ class Subscriptions(
     private val client: FeedClient = OkFeeds(),
     private val io: CoroutineContext = Dispatchers.IO,
 ) {
-    suspend fun list(): List<Subscription> = store.calendars().filter { it.feed }.map {
-        Subscription(it.id, it.name, it.color, Feeds.host(it.feedUrl.orEmpty()), it.refreshedAt, it.lastError)
+    suspend fun list(): List<Subscription> {
+        val tooLarge = store.tooLarge()
+        return store.calendars().filter { it.feed }.map {
+            Subscription(it.id, it.name, it.color, Feeds.host(it.feedUrl.orEmpty()), it.refreshedAt, it.lastError, tooLarge[it.id] ?: 0)
+        }
     }
 
     suspend fun any(): Boolean = store.calendars().any { it.feed }

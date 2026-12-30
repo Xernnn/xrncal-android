@@ -186,7 +186,10 @@ the screens read.
   from it for finding it: UID, title, the span its dates can fall in (open-ended for an endless
   series), whether it repeats, its folded words for search. Sync state: dirty (to send), deleted
   (to delete on the server), a problem (conflict, gone from the server, refused) with the server's
-  copy for a conflict, a version that counts local changes.
+  copy for a conflict, a version that counts local changes. Of an event over 1.9 MB of text (a photo
+  or a PDF inside it), which Android couldn't read back, only its server's address and version are
+  kept. It shows nowhere; Accounts counts such events ("2 too large") at the end of the account's
+  line and a subscription's, until the server has a smaller one or none.
 
 Keeping the text whole is what lets an edit here change only what it means to: the app parses
 the resource, changes the properties it models, and writes it back with everything else (guests,
