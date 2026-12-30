@@ -78,9 +78,28 @@ class RoomStoreTest {
         assertTrue("Small" in titles())
         // Not asked for again at every sync.
         assertEquals(2, store.stored(work).size)
+        assertEquals(mapOf(work to 1), store.tooLarge())
         // Its owner takes the photo out.
         store.applyServer(work, listOf(item("b", "2", ics("b", "No photo"))))
         assertEquals(listOf("No photo", "Small"), titles())
+        assertEquals(emptyMap<String, Int>(), store.tooLarge())
+    }
+
+    /** Only what is left out for its size is counted, not an event that ends before it starts, or can't be read. */
+    @Test
+    fun anEventAnotherProgramGotWrongIsNotCountedAsTooLarge() = runBlocking {
+        store.putCalendar(CalendarEntity(work, CalendarEntity.CALDAV, "Work", 0))
+        store.applyServer(
+            work,
+            listOf(
+                item("a", "1", ics("a", "Backwards").replace("DTEND:20261203T100000Z", "DTEND:20261201T100000Z")),
+                item("b", "1", ics("b", "Ended before it began", "RRULE:FREQ=DAILY;UNTIL=20200101T000000Z\r\n")),
+                item("c", "1", ""), item("d", "1", "not a calendar"),
+                item("e", "1", ics("e", "No start").replace("DTSTART:20261203T090000Z\r\n", "")),
+            ),
+        )
+        assertEquals(5, store.stored(work).size)
+        assertEquals(emptyMap<String, Int>(), store.tooLarge())
     }
 
     /** The same from a file another app handed over: the rest of it is imported. */

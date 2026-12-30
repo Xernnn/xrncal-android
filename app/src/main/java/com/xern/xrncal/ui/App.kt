@@ -553,7 +553,9 @@ fun App(graph: Graph) {
             var refreshing by remember { mutableStateOf<String?>(null) }
             // Remove asks first (null: not asking).
             var removing by remember { mutableStateOf<com.xern.xrncal.data.Subscription?>(null) }
-            val account = AccountView(graph.account.address, graph.account.user, graph.account.connected, status, calendars.count { it.group == EventRepository.SERVER_GROUP })
+            val tooLarge by produceState(emptyMap<String, Int>(), revision) { value = graph.store.tooLarge() }
+            val server = calendars.filter { it.group == EventRepository.SERVER_GROUP }
+            val account = AccountView(graph.account.address, graph.account.user, graph.account.connected, status, server.size, server.sumOf { tooLarge[it.id] ?: 0 })
             AccountsScreen(
                 account, problems, look, connecting, error,
                 onBack = { back() },

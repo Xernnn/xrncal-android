@@ -119,14 +119,15 @@ fun SearchScreen(query: String, onQuery: (String) -> Unit, past: Boolean, onPast
 
 // ---------------- settings ----------------
 
-/** The account as Settings shows it. */
-data class AccountView(val address: String, val user: String, val connected: Boolean, val status: SyncStatus, val calendars: Int)
+/** The account as Settings shows it; [tooLarge]: how many events of its calendars are left out for their size. */
+data class AccountView(val address: String, val user: String, val connected: Boolean, val status: SyncStatus, val calendars: Int, val tooLarge: Int = 0)
 
 /**
  * The events that couldn't be sent, each with Keep mine and Keep theirs, and the CalDAV account
  * (One Calendar's Accounts): address, user, password, Connect, Sync now, Sign out, the last sync.
  * Then the calendars subscribed to by link, each with its host and last fetch (or why it failed),
  * Refresh and Remove, and the link and name to subscribe to another, as the laptop's Accounts.
+ * The account's line and a subscription's end with how many events are left out for their size.
  */
 @Composable
 fun AccountsScreen(
@@ -175,7 +176,7 @@ fun AccountsScreen(
         account.status.running -> "Syncing"
         account.status.error.isNotEmpty() -> account.status.error
         account.status.lastSync > 0 -> "Synced " + Format.dayShort(Instant.ofEpochMilli(account.status.lastSync).atZone(look.zone).toLocalDate()) + " " +
-            Format.time(Instant.ofEpochMilli(account.status.lastSync).atZone(look.zone).toLocalTime(), look.h24) + " · ${account.calendars} calendars"
+            Format.time(Instant.ofEpochMilli(account.status.lastSync).atZone(look.zone).toLocalTime(), look.h24) + " · ${account.calendars} calendars" + (tooLarge(account.tooLarge)?.let { " · $it" } ?: "")
         else -> null
     }
     if (line != null) Text(line, style = type(14, color = if (connectError != null || (account.status.error.isNotEmpty() && !account.status.running)) ink.warn else ink.muted), modifier = Modifier.padding(horizontal = 20.dp))
@@ -207,6 +208,9 @@ fun AccountsScreen(
     if (feedError != null) Text(feedError, style = type(14, color = ink.warn), modifier = Modifier.padding(horizontal = 20.dp))
 }
 
+/** "2 too large" for the events left out for their size; null for none. */
+private fun tooLarge(count: Int): String? = if (count > 0) "$count too large" else null
+
 /** A subscription: its colour, name, and host with the last fetch or why it failed; Refresh and Remove. */
 @Composable
 private fun FeedRow(f: Subscription, look: Look, refreshing: Boolean, onRefresh: () -> Unit, onRemove: () -> Unit) {
@@ -221,8 +225,9 @@ private fun FeedRow(f: Subscription, look: Look, refreshing: Boolean, onRefresh:
             } else {
                 null
             }
-            val line = listOfNotNull(f.host.ifEmpty { null }, f.error ?: fetched).joinToString(" · ")
-            Text(line, style = type(13, color = if (f.error != null) ink.warn else ink.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val line = listOfNotNull(f.host.ifEmpty { null }, f.error ?: fetched, tooLarge(f.tooLarge)).joinToString(" · ")
+            // The count comes last, so it has a second line to go on rather than being cut off.
+            Text(line, style = type(13, color = if (f.error != null) ink.warn else ink.muted), maxLines = if (f.tooLarge > 0) 2 else 1, overflow = TextOverflow.Ellipsis)
         }
         androidx.compose.material3.IconButton(onClick = onRefresh, enabled = !refreshing) { Icon(Icons.Outlined.Refresh, contentDescription = "Refresh ${f.name}", tint = if (refreshing) ink.faint else ink.muted) }
         androidx.compose.material3.IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, contentDescription = "Remove ${f.name}", tint = ink.muted) }
