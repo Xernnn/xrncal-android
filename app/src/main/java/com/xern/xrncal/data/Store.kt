@@ -462,7 +462,7 @@ abstract class CalendarStore {
      * A subscription's events, replaced by what its feed holds now ([rows], each under the id its
      * UID gives it), in one step: the views read once, and never see the calendar half empty.
      */
-    suspend fun replaceFeed(calendarId: String, rows: List<ResourceEntity>): Boolean {
+    open suspend fun replaceFeed(calendarId: String, rows: List<ResourceEntity>): Boolean {
         // Removed while its feed was being fetched: its rows would stay behind under no calendar,
         // never shown and never cleared. Looked at in the same step as the write, so a remove
         // can't come between.
@@ -531,7 +531,7 @@ class RoomCalendarStore(private val db: CalendarDatabase) : CalendarStore() {
  * The store in memory, for the JVM tests. As with Room, a step asked by a cancelled coroutine is
  * refused with a CancellationException.
  */
-class MemoryCalendarStore : CalendarStore() {
+open class MemoryCalendarStore : CalendarStore() {
     private val mutex = Mutex()
     private val cals = LinkedHashMap<String, CalendarEntity>()
     private val rows = LinkedHashMap<String, ResourceEntity>()

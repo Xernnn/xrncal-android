@@ -14,6 +14,7 @@ import com.xern.xrncal.data.MemoryAccount
 import com.xern.xrncal.data.MemoryCalendarStore
 import com.xern.xrncal.data.MemoryRungLog
 import com.xern.xrncal.data.MemorySettings
+import com.xern.xrncal.data.ResourceEntity
 import com.xern.xrncal.domain.Feeds
 import com.xern.xrncal.ui.writableOf
 import java.time.Instant
@@ -48,7 +49,14 @@ class SubscriptionsTest {
         FeedCopy(served[url] ?: throw FeedFailure(404, "Answered 404"))
     }
 
-    private val store = MemoryCalendarStore()
+    /** A store the app is killed in front of: no event is written while [killed]. */
+    private class Killable : MemoryCalendarStore() {
+        var killed = false
+        override suspend fun replaceFeed(calendarId: String, rows: List<ResourceEntity>) =
+            if (killed) throw kotlinx.coroutines.CancellationException("killed") else super.replaceFeed(calendarId, rows)
+    }
+
+    private val store = Killable()
     private val account = MemoryAccount()
 
     /** A server that counts its syncs, for the account's side. */
@@ -128,6 +136,17 @@ class SubscriptionsTest {
         assertEquals(Feeds.HTTPS_ONLY, graph.subscribe("http://fixtures.example.com/team.ics", ""))
         assertEquals(Feeds.NOT_A_LINK, graph.subscribe("mailto:alex@example.com", ""))
         assertTrue(store.calendars().none { it.feed })
+    }
+
+    @Test
+    fun oneKilledBeforeItsEventsWereInGetsThemAtTheNextSync() = runBlocking {
+        served[link] = feed(match("m1@example.com", "Home game", "2026-12-06"))
+        store.killed = true
+        runCatching { graph.feeds.add(link) }
+        assertEquals(emptyList<String>(), titles())
+        store.killed = false
+        graph.syncNow()
+        assertEquals(listOf("Home game"), titles())
     }
 
     @Test

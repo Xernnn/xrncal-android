@@ -118,8 +118,10 @@ class Subscriptions(
         val entries = Feeds.entries(text, id, zone()) ?: throw FeedFailure(200, OkFeeds.NOT_CALENDAR)
         val now = clock().toEpochMilli()
         val title = name.trim().ifEmpty { Feeds.name(text) ?: Feeds.host(url) }
-        store.putCalendar(CalendarEntity(id, CalendarEntity.FEED, title, Feeds.COLOR, readOnly = true, ctag = Feeds.hash(text), syncToken = mark, sortKey = "%013d".format(now), feedUrl = url, refreshedAt = now))
+        // Down as fetched only once its events are in: killed in between, it said "unchanged" for ever and stayed empty.
+        store.putCalendar(CalendarEntity(id, CalendarEntity.FEED, title, Feeds.COLOR, readOnly = true, sortKey = "%013d".format(now), feedUrl = url))
         store.replaceFeed(id, rows(id, entries))
+        store.calendar(id)?.let { store.putCalendar(it.copy(ctag = Feeds.hash(text), syncToken = mark, refreshedAt = now)) }
         return id
     }
 
