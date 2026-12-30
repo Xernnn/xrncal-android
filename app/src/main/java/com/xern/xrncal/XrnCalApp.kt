@@ -396,7 +396,7 @@ class Graph(
 
     /** A subscription fetched again now (its row's refresh); returns what went wrong, or null. */
     suspend fun refreshFeed(id: String): String? = try {
-        if (feeds.refresh(id) > 0) {
+        if (feeds.refresh(id, whole = true) > 0) {
             replan()
             refreshWidgets()
         }

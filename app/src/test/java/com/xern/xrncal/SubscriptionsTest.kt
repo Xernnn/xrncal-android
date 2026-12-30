@@ -8,6 +8,7 @@ import com.xern.xrncal.data.DavDelta
 import com.xern.xrncal.data.DavItem
 import com.xern.xrncal.data.EventRepository
 import com.xern.xrncal.data.FeedClient
+import com.xern.xrncal.data.FeedCopy
 import com.xern.xrncal.data.FeedFailure
 import com.xern.xrncal.data.MemoryAccount
 import com.xern.xrncal.data.MemoryCalendarStore
@@ -40,11 +41,11 @@ class SubscriptionsTest {
     private var down = false
     /** What was asked of whom, in order: "feed" and "server" (its calendar listing). */
     private val order = java.util.Collections.synchronizedList(mutableListOf<String>())
-    private val client = FeedClient { url ->
+    private val client = FeedClient { url, _ ->
         asked.incrementAndGet()
         order += "feed"
         if (down) throw FeedFailure(0, "Not reachable")
-        served[url] ?: throw FeedFailure(404, "Answered 404")
+        FeedCopy(served[url] ?: throw FeedFailure(404, "Answered 404"))
     }
 
     private val store = MemoryCalendarStore()

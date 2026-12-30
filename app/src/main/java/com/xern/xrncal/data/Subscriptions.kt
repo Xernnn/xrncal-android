@@ -20,9 +20,15 @@ import okhttp3.Request
  */
 class FeedFailure(val status: Int, message: String) : IOException(message)
 
-/** Fetches a feed's text; [OkFeeds] over HTTP, a map in the tests. Throws [FeedFailure]. */
+/** A feed's [text], and what its host called that copy ([mark], null when it said nothing), to ask later only for a newer one. */
+data class FeedCopy(val text: String, val mark: String? = null)
+
+/**
+ * Fetches a feed; [OkFeeds] over HTTP, a map in the tests. Null: the host says it is still the copy
+ * it called [mark]. Throws [FeedFailure].
+ */
 fun interface FeedClient {
-    fun get(url: String): String
+    fun get(url: String, mark: String?): FeedCopy?
 }
 
 /** A feed over OkHttp: https only, never redirected to http, at most [Feeds.MAX_BYTES], and a calendar or refused. */
@@ -34,14 +40,19 @@ class OkFeeds(client: OkHttpClient? = null) : FeedClient {
         .followSslRedirects(false)
         .build()
 
-    override fun get(url: String): String {
-        val req = Request.Builder().url(url).header("Accept", "text/calendar, */*;q=0.5").build()
+    override fun get(url: String, mark: String?): FeedCopy? {
+        val req = Request.Builder().url(url).header("Accept", "text/calendar, */*;q=0.5").apply {
+            val (etag, modified) = mark?.split('\n')?.takeIf { it.size == 2 } ?: return@apply
+            if (etag.isNotEmpty()) header("If-None-Match", etag)
+            if (modified.isNotEmpty()) header("If-Modified-Since", modified)
+        }.build()
         val reply = try {
             http.newCall(req).execute()
         } catch (e: IOException) {
             throw FeedFailure(0, "Not reachable")
         }
         reply.use { r ->
+            if (r.code == 304 && mark != null) return null
             if (!r.isSuccessful) throw FeedFailure(r.code, "Answered ${r.code}")
             val body = r.body ?: throw FeedFailure(r.code, NOT_CALENDAR)
             if (body.contentLength() > Feeds.MAX_BYTES) throw FeedFailure(r.code, TOO_LARGE)
@@ -56,9 +67,13 @@ class OkFeeds(client: OkHttpClient? = null) : FeedClient {
                 throw FeedFailure(0, "Not reachable")
             }
             if (!text.contains("BEGIN:VCALENDAR", ignoreCase = true)) throw FeedFailure(r.code, NOT_CALENDAR)
-            return text
+            val (etag, modified) = listOf("ETag", "Last-Modified").map { r.header(it).orEmpty().takeIf(::sendable).orEmpty() }
+            return FeedCopy(text, if (etag.isEmpty() && modified.isEmpty()) null else "$etag\n$modified")
         }
     }
+
+    /** Whether a host's own header can be sent back to it: OkHttp refuses to send some of what it takes. */
+    private fun sendable(value: String) = value.length <= 1000 && value.all { it in ' '..'~' }
 
     companion object {
         const val NOT_CALENDAR = "Not a calendar"
@@ -98,12 +113,12 @@ class Subscriptions(
      */
     suspend fun add(link: String, name: String = ""): String {
         val url = Feeds.normalise(link)
-        val text = withContext(io) { client.get(url) }
+        val (text, mark) = withContext(io) { client.get(url, null) } ?: throw FeedFailure(304, "Answered 304")
         val id = "feed:" + UUID.randomUUID()
         val entries = Feeds.entries(text, id, zone()) ?: throw FeedFailure(200, OkFeeds.NOT_CALENDAR)
         val now = clock().toEpochMilli()
         val title = name.trim().ifEmpty { Feeds.name(text) ?: Feeds.host(url) }
-        store.putCalendar(CalendarEntity(id, CalendarEntity.FEED, title, Feeds.COLOR, readOnly = true, ctag = Feeds.hash(text), sortKey = "%013d".format(now), feedUrl = url, refreshedAt = now))
+        store.putCalendar(CalendarEntity(id, CalendarEntity.FEED, title, Feeds.COLOR, readOnly = true, ctag = Feeds.hash(text), syncToken = mark, sortKey = "%013d".format(now), feedUrl = url, refreshedAt = now))
         store.replaceFeed(id, rows(id, entries))
         return id
     }
@@ -114,24 +129,31 @@ class Subscriptions(
 
     /**
      * Fetches [id]'s feed again: an unchanged one (the usual case) costs one request and no change
-     * to its events. Returns how many events it now holds when they changed, else 0. A failure is
-     * kept on the calendar for Accounts and thrown; the events stay as they were.
+     * to its events, and no download from a host that says it is unchanged. [whole] downloads it
+     * whatever its host says (the row's Refresh, for a host that is wrong about it). Returns how many
+     * events it now holds when they changed, else 0. A failure is kept on the calendar for Accounts
+     * and thrown; the events stay as they were.
      */
-    suspend fun refresh(id: String): Int {
+    suspend fun refresh(id: String, whole: Boolean = false): Int {
         val cal = store.calendar(id)?.takeIf { it.feed } ?: return 0
         val url = cal.feedUrl ?: return 0
         val now = clock().toEpochMilli()
         try {
-            val text = withContext(io) { client.get(url) }
+            val copy = withContext(io) { client.get(url, if (whole) null else cal.syncToken) }
+            if (copy == null) {
+                store.calendar(id)?.let { store.putCalendar(it.copy(refreshedAt = now, lastError = null)) }
+                return 0
+            }
+            val (text, mark) = copy
             val hash = Feeds.hash(text)
             if (hash == cal.ctag) {
-                store.calendar(id)?.let { store.putCalendar(it.copy(refreshedAt = now, lastError = null)) }
+                store.calendar(id)?.let { store.putCalendar(it.copy(syncToken = mark, refreshedAt = now, lastError = null)) }
                 return 0
             }
             val entries = Feeds.entries(text, id, zone()) ?: throw FeedFailure(200, OkFeeds.NOT_CALENDAR)
             // Unsubscribed while it was being fetched: nothing to put back (checked in the write's own step).
             if (!store.replaceFeed(id, rows(id, entries))) return 0
-            store.calendar(id)?.let { store.putCalendar(it.copy(ctag = hash, refreshedAt = now, lastError = null)) }
+            store.calendar(id)?.let { store.putCalendar(it.copy(ctag = hash, syncToken = mark, refreshedAt = now, lastError = null)) }
             return entries.size
         } catch (e: CancellationException) {
             throw e

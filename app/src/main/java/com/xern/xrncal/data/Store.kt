@@ -38,7 +38,10 @@ data class CalendarEntity(
     /** The drawer's switch. */
     val shown: Boolean = true,
     val ctag: String? = null,
-    /** The last sync-token; [NO_SYNC_COLLECTION] when the server can't do sync-collection. */
+    /**
+     * The last sync-token; [NO_SYNC_COLLECTION] when the server can't do sync-collection. A
+     * subscription's: what its host called the last copy fetched ([FeedCopy.mark]).
+     */
     val syncToken: String? = null,
     val sortKey: String = "",
     val lastError: String? = null,

@@ -179,7 +179,8 @@ the screens read.
   `feed:<uuid>` for a subscription), account (`caldav`, `local` or `feed`), name, colour (the
   server's `calendar-color`, else one from the palette), read-only (no `write` in
   `current-user-privilege-set`; always for a subscription), shown (the drawer switch), sync state
-  (ctag, sync-token; a subscription's ctag is the SHA-1 of its last copy), the last error, and a
+  (ctag, sync-token; a subscription's ctag is the SHA-1 of its last copy and its sync-token the
+  ETag and Last-Modified its host gave with it), the last error, and a
   subscription's link and last fetch (schema 3: `feedUrl`, `refreshedAt`).
 - **resources**: one per calendar object resource: its local id, calendar, href and ETag on the
   server, **its iCalendar text as the server sent it (or as edited here)**, and columns worked out
@@ -307,8 +308,11 @@ laptop subscribes itself; nothing about subscriptions goes to the CalDAV server.
   UID is known by its title and first day; one without a start is left out. They show, search
   and ring (by their own VALARMs, as any event) like the others, and can't be edited.
 - **Refreshing**: with the sync, each feed six hours after its last fetch; Sync now (the drawer's
-  and Accounts') fetches every feed; a row's Refresh fetches that one. An unchanged feed (the same
-  SHA-1) changes no event; a changed one replaces the calendar's events in one step. A failure
+  and Accounts') fetches every feed; a row's Refresh fetches that one. The host is
+  asked only for a newer copy than the last (`If-None-Match`, `If-Modified-Since`, with the ETag and
+  Last-Modified it gave), so an unchanged feed usually isn't downloaded; a row's Refresh downloads it
+  whatever the host says. An unchanged feed (a 304, or the same SHA-1) changes no event; a changed
+  one replaces the calendar's events in one step. A failure
   keeps the events and shows on the row in the warning colour: an answer (404, not a calendar)
   waits until the feed is due again, so a dead link isn't asked at every sync, while a feed not
   reached rests 30 minutes before a sync tries it again (Sync now and Refresh ask at once; up to

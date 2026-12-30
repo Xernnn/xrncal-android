@@ -87,8 +87,9 @@ which the app doesn't ask for.
 
 **Subscriptions**: a calendar published as a link (`webcal://` or an https `.ics`), added in
 Accounts, is a read-only calendar on the phone, fetched again every six hours with the sync and on
-Sync now, as on the laptop (each device subscribes itself; the server doesn't hold them), after
-the server's calendars so a slow feed never holds up a change. They sync without an account too.
+Sync now (its host is asked only for a newer copy), as on the laptop (each device subscribes itself;
+the server doesn't hold them), after the server's calendars so a slow feed never holds up a change.
+They sync without an account too.
 
 xrncal on the laptop and this app agree on what they write: events in their own time zone with a
 `VTIMEZONE`, reminders as `VALARM`s (as in One Calendar, an event without one never rings; the
