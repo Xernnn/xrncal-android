@@ -161,6 +161,9 @@ class ReminderPlanner(
         for ((_, z) in due) {
             val o = events.find(z.resourceId, z.start) ?: continue
             if (o.start.toEpochMilli() != z.start) continue
+            // The phone was off when it was due, and the event is over: nothing left to remind of.
+            val end = if (o.allDay) o.lastDay.plusDays(1).atStartOfDay(zone()).toInstant() else o.end
+            if (now > z.at + GRACE_MS && end.toEpochMilli() <= now) continue
             // One snoozed until the start, with a reminder at the start too: a date rings once.
             if (out.any { it.occurrence.resourceId == o.resourceId && it.occurrence.start == o.start }) continue
             out += Ring(o, z.minutesBefore, z.at, z.setAt, o.calendarId in shared)
