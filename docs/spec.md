@@ -337,7 +337,7 @@ doesn't ring, but it is waited for 5 seconds at most and goes on by itself after
 subscriptions out. Then every reminder due rings, each once (the laptop's rule: one stays
 due until its event starts, and of several overdue only the latest rings), and the next alarm is
 set. A snooze the phone was off for doesn't ring once its event is over. A notification shows the
-title, the time and the place; tapping it opens the event, and
+title, the time (with its day, unless that is today) and the place; tapping it opens the event, and
 its Open and Snooze actions do what they say (phase 2). An event with a meeting link has Join before
 them, as the laptop's card does: it opens the link, and the notification stays. The tap opens the event also when the app
 was closed, as does an agenda widget's event: the request waits until the calendar collects it,

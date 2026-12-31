@@ -111,6 +111,24 @@ class ReminderChannelsTest {
         assertEquals("Deadlines", notes.getNotificationChannel(ReminderChannels.id(deadlines)).name)
     }
 
+    /** "09:00 – 10:00" a week ahead read as today's. */
+    @Test
+    fun aReminderOfAnotherDaysEventSaysWhichDay() {
+        Shadows.shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val zone = java.time.ZoneId.systemDefault()
+        val start = java.time.LocalDateTime.parse("2027-01-01T09:00").atZone(zone).toInstant()
+        val day = LocalDate.parse("2027-01-01")
+        val o = Occurrence("r1", work, "u1", null, "Brunch", "12 Made-up Street", "", false, start, start.plusSeconds(3600), day, day, false, false, null)
+        fun line(o: Occurrence, minutes: Int): String {
+            val now = start.minusSeconds(minutes * 60L)
+            ReminderNotes.show(context, Ring(o, minutes, now.toEpochMilli()), h24 = true, now = now)
+            return notes.activeNotifications.single().notification.extras.getCharSequence("android.text").toString()
+        }
+        assertEquals("Fri 1 Jan 09:00 – 10:00 · 12 Made-up Street", line(o, 1440))
+        assertEquals("09:00 – 10:00 · 12 Made-up Street", line(o, 30))
+        assertEquals("Fri 1 Jan", line(o.copy(allDay = true, location = ""), 1440))
+    }
+
     /** Android 12 knows no notification permission, so it calls it refused: "Autostart off" never showed there. */
     @Test
     fun whetherNotificationsShowIsAndroidsSwitchAndNotAPermissionItMayNotKnow() {
