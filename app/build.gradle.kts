@@ -28,8 +28,8 @@ android {
         // SCHEDULE_EXACT_ALARM on 12). The phone this is for runs 15.
         minSdk = 31
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.16.2"
+        versionCode = 36
+        versionName = "1.17.0"
     }
 
     signingConfigs {
