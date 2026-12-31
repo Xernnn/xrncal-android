@@ -221,7 +221,7 @@ fun EventRow(o: Occurrence, look: Look, onClick: () -> Unit, day: LocalDate? = n
         Column(Modifier.weight(1f)) {
             Text(o.title.ifBlank { "(no title)" }, style = type(16, FontWeight.Medium, ink.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val time = when {
-                showDate -> Format.dayShort(o.firstDay) + if (o.allDay) "" else "  " + Format.time(o.start.atZone(look.zone).toLocalTime(), look.h24)
+                showDate -> Format.editorDay(o.firstDay, look.today) + if (o.allDay) "" else "  " + Format.time(o.start.atZone(look.zone).toLocalTime(), look.h24)
                 day != null && o.multiDay && !o.allDay -> segmentLabel(o, day, look)
                 else -> Format.span(o, look.h24, look.zone)
             }

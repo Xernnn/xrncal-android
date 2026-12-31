@@ -192,6 +192,33 @@ class ReminderPlanTest {
     }
 
     @Test
+    fun aSnoozeThePhoneSleptThroughDoesNotRingForAnEventThatIsOver() = runBlocking {
+        event("Dentist", "2026-11-24", "10:00", "11:00", listOf(EventReminder(30)))
+        event("Packing", "2026-11-24", "00:00", "00:00", listOf(EventReminder(0)), allDay = true)
+        now = at("2026-11-24T00:00")
+        val packing = planner.ringing().single().occurrence
+        now = at("2026-11-24T09:30")
+        val dentist = planner.ringing().single().occurrence
+        val _ = planner.snooze(dentist.resourceId, dentist.start.toEpochMilli(), 30, 10)
+        val _ = planner.snooze(packing.resourceId, packing.start.toEpochMilli(), 0, 60)
+        // Off from half past nine, on again in the evening: the dentist is over, the day isn't.
+        now = at("2026-11-24T21:00")
+        assertEquals(now.toEpochMilli(), planner.rearm())
+        assertEquals(listOf("Packing"), planner.ringing().map { it.occurrence.title })
+        assertNull(planner.rearm())
+    }
+
+    @Test
+    fun aSnoozePastTheEventsEndStillRingsWhenAskedTo() = runBlocking {
+        event("Call", "2026-11-24", "10:00", "10:15", listOf(EventReminder(0)))
+        now = at("2026-11-24T10:00")
+        val call = planner.ringing().single().occurrence
+        val _ = planner.snooze(call.resourceId, call.start.toEpochMilli(), 0, 30)
+        now = at("2026-11-24T10:30")
+        assertEquals(listOf("Call"), planner.ringing().map { it.occurrence.title })
+    }
+
+    @Test
     fun aReminderSnoozedUntilItStartsRingsAtTheStart() = runBlocking {
         event("Dentist", "2026-11-24", "10:00", "11:00", listOf(EventReminder(30)))
         now = at("2026-11-24T09:30")

@@ -204,13 +204,13 @@ object ReminderNotes {
     fun tag(o: com.xern.xrncal.domain.Occurrence) = o.resourceId + "|" + o.start.toEpochMilli()
 
     /**
-     * A reminder's notification: the title, the time and the place, with Join when the event has a
-     * meeting link, Open, Snooze (by Options' snooze length) and, before the event starts, "Until it
+     * A reminder's notification: the title, the time (with its day unless that is today, in [zone])
+     * and the place, with Join when the event has a meeting link, Open, Snooze (by Options' snooze length) and, before the event starts, "Until it
      * starts", as on the laptop's card. Android shows three at most, so with all four Open goes: a
      * tap on the notification opens the event too. With "Notification data sensitive" on, the lock screen shows only
      * that a reminder is there.
      */
-    fun show(context: Context, ring: Ring, h24: Boolean, snoozeMinutes: Int = 10, sensitive: Boolean = false, calendarName: String? = null, now: java.time.Instant = java.time.Instant.now()) {
+    fun show(context: Context, ring: Ring, h24: Boolean, snoozeMinutes: Int = 10, sensitive: Boolean = false, calendarName: String? = null, now: java.time.Instant = java.time.Instant.now(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) {
         if (!allowed(context)) return
         val o = ring.occurrence
         val channel = channel(context, o.calendarId, calendarName)
@@ -232,7 +232,13 @@ object ReminderNotes {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val time = if (o.allDay) Format.dayShort(o.firstDay) else Format.span(o, h24)
+        val day = Format.dayShort(o.firstDay)
+        val time = when {
+            o.allDay -> day
+            // Clock times alone read as today's. Its span has the days when it runs over several.
+            o.multiDay || o.firstDay == now.atZone(zone).toLocalDate() -> Format.span(o, h24, zone)
+            else -> day + " " + Format.span(o, h24, zone)
+        }
         val text = listOf(time, o.location).filter { it.isNotBlank() }.joinToString(" · ")
         val n = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
@@ -288,7 +294,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         // An event moved or deleted on the laptop shouldn't ring: sync first, briefly.
                         graph.ring { ring ->
                             val s = graph.settings.value
-                            ReminderNotes.show(context, ring, com.xern.xrncal.ui.Format.is24(context, s.clock), s.snoozeMinutes, s.privateNotifications, names[ring.occurrence.calendarId])
+                            ReminderNotes.show(context, ring, com.xern.xrncal.ui.Format.is24(context, s.clock), s.snoozeMinutes, s.privateNotifications, names[ring.occurrence.calendarId], zone = s.zoneId())
                         }
                     }
                     ReminderNotes.SNOOZE, ReminderNotes.SNOOZE_START -> {
