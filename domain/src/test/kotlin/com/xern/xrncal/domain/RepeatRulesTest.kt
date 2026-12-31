@@ -175,13 +175,21 @@ class RepeatRulesTest {
     }
 
     @Test
-    fun theLastDateOfAMonthlyWeekdaySeriesKeepsItsInterval() {
-        val first = LocalDate.parse("2026-10-13")
-        assertEquals(LocalDate.parse("2027-02-09"), RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;BYDAY=2TU", first, LocalDate.parse("2027-03-08")))
-        assertEquals(LocalDate.parse("2027-02-09"), RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;BYDAY=2TU", first, LocalDate.parse("2027-02-09")))
+    fun theLastDateOfAMonthlySeriesMovedKeepsItsInterval() {
+        val d = { t: String -> LocalDate.parse(t) }
+        val first = d("2026-10-13")
+        // The second Tuesday to the second Wednesday: ending on or after 9 February it ends on the 10th.
+        val monthly = RepeatRules.monthMove("FREQ=MONTHLY;BYDAY=2TU", "FREQ=MONTHLY;BYDAY=2TU", first, d("2026-10-14"))!!
+        assertEquals(d("2027-02-10"), monthly.end(first, d("2027-03-08")))
+        assertEquals(d("2027-02-10"), monthly.end(first, d("2027-02-09")))
+        assertNull(monthly.end(first, d("2026-10-12")))
         // Every other month from October: December and February, not January or March.
-        assertEquals(LocalDate.parse("2026-12-08"), RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;INTERVAL=2;BYDAY=2TU", first, LocalDate.parse("2027-02-08")))
-        assertNull(RepeatRules.lastMonthlyWeekday("FREQ=MONTHLY;BYDAY=2TU", first, LocalDate.parse("2026-10-12")))
+        val other = RepeatRules.monthMove("FREQ=MONTHLY;INTERVAL=2;BYDAY=2TU", "FREQ=MONTHLY;INTERVAL=2;BYDAY=2TU", first, d("2026-10-14"))!!
+        assertEquals(d("2026-12-09"), other.end(first, d("2027-02-08")))
+        // Not of a series with several dates in a month, or on another day than the one moved.
+        assertNull(RepeatRules.monthMove("FREQ=MONTHLY;BYMONTHDAY=1,13", "FREQ=MONTHLY;BYMONTHDAY=1,13", first, d("2026-10-14")))
+        assertNull(RepeatRules.monthMove("FREQ=MONTHLY;BYDAY=3TU", "FREQ=MONTHLY;BYDAY=3TU", first, d("2026-10-14")))
+        assertNull(RepeatRules.monthMove("FREQ=WEEKLY", "FREQ=WEEKLY", first, d("2026-10-14")))
     }
 
     @Test

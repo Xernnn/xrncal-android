@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -198,6 +199,75 @@ class MovesTest {
             listOf("2026-09-28T09:00", "2026-11-30T09:00", "2027-01-12T11:00", "2027-01-25T09:00"),
             starts(text, "2026-09-01", "2027-03-31"),
         )
+    }
+
+    /** An all-day "Rent" on [rule] from [first], without [deleted]. */
+    private fun rent(first: String, rule: String, vararg deleted: String) = ics(
+        vevent(
+            *listOf("UID:q-1", "SUMMARY:Rent", "RRULE:$rule").toTypedArray(),
+            *deleted.map { "EXDATE;VALUE=DATE:" + it.replace("-", "") }.toTypedArray(),
+            "DTSTART;VALUE=DATE:" + first.replace("-", ""),
+        ),
+    )
+
+    private fun allDay(text: String, from: String, to: String): String {
+        val occ = only(text, from)
+        return drop(text, occ, Scope.ALL) { Moves.allDay(it, ChronoUnit.DAYS.between(occ.firstDay, d(to))) }
+    }
+
+    private fun days(text: String, from: String, to: String) = expand(text, from, to, sydney).map { it.firstDay.toString() }
+
+    // The laptop's series-month-move.test.ts.
+    @Test
+    fun aMonthlySeriesPutOverAMonthsEndGoesOnWithTheDayItWasPutOn() {
+        // Five days on from 28 June is 3 July: it went on with the 3rd, put on the 2nd.
+        for (rule in listOf("FREQ=MONTHLY", "FREQ=MONTHLY;BYMONTHDAY=28")) {
+            val text = allDay(rent("2026-06-28", rule, "2026-09-28", "2027-02-28"), "2026-12-28", "2027-01-02")
+            assertEquals(listOf("2026-07-02", "2026-08-02", "2026-09-02", "2026-11-02"), days(text, "2026-06-01", "2026-11-30"))
+            assertEquals(listOf("2027-01-02", "2027-02-02", "2027-04-02"), days(text, "2026-12-20", "2027-04-30"))
+        }
+        // Back over one, to a day not every month has.
+        val back = allDay(rent("2026-07-02", "FREQ=MONTHLY"), "2027-01-02", "2026-12-31")
+        assertEquals(listOf("2026-07-31", "2026-08-31", "2026-10-31", "2026-12-31"), days(back, "2026-05-01", "2026-12-31"))
+        // Every third month keeps to its months.
+        val third = allDay(rent("2026-06-28", "FREQ=MONTHLY;INTERVAL=3", "2026-09-28"), "2026-12-28", "2027-01-02")
+        assertEquals(listOf("2026-07-02", "2027-01-02", "2027-04-02"), days(third, "2026-06-01", "2027-04-30"))
+    }
+
+    @Test
+    fun aMonthlySeriesPutOverAMonthsEndKeepsItsLastDateAndGainsNone() {
+        val text = allDay(rent("2026-06-28", "FREQ=MONTHLY;UNTIL=20270328"), "2026-12-28", "2027-01-02")
+        assertEquals(listOf("2027-02-02", "2027-03-02", "2027-04-02"), days(text, "2027-01-10", "2028-01-01"))
+        // April had no 31st, so May has no 1st.
+        val ends = allDay(rent("2026-01-31", "FREQ=MONTHLY;UNTIL=20260430"), "2026-03-31", "2026-04-01")
+        assertEquals(listOf("2026-02-01", "2026-03-01", "2026-04-01"), days(ends, "2026-01-01", "2026-12-31"))
+    }
+
+    @Test
+    fun aYearlyDatePutOverNewYearOrInALeapYearIsThatDateEveryYear() {
+        val text = allDay(rent("2020-12-28", "FREQ=YEARLY", "2025-12-28"), "2026-12-28", "2027-01-02")
+        assertEquals(listOf("2021-01-02", "2022-01-02", "2023-01-02"), days(text, "2020-01-01", "2023-12-31"))
+        assertEquals(listOf("2025-01-02", "2027-01-02", "2028-01-02"), days(text, "2025-01-01", "2028-12-31"))
+        val leap = allDay(rent("2023-02-28", "FREQ=YEARLY"), "2024-02-28", "2024-03-01")
+        assertEquals(listOf("2023-03-01", "2024-03-01", "2025-03-01"), days(leap, "2023-01-01", "2025-12-31"))
+    }
+
+    @Test
+    fun thisAndFollowingOverAMonthsEndTakesTheDeletedDatesAlong() {
+        val text = rent("2026-06-28", "FREQ=MONTHLY", "2027-02-28")
+        val occ = only(text, "2026-12-28")
+        val moved = Moves.allDay(Edits.draftOf(ParsedResource.parse(text, sydney), occ, sydney), ChronoUnit.DAYS.between(occ.firstDay, d("2027-01-02")))
+        val (before, after) = Edits.split(text, occ, moved, "q-2", now)!!
+        assertEquals(listOf("2026-10-28", "2026-11-28"), days(before, "2026-10-01", "2027-06-30"))
+        assertEquals(listOf("2027-01-02", "2027-02-02", "2027-04-02"), days(after, "2026-10-01", "2027-04-30"))
+    }
+
+    @Test
+    fun anNthWeekdaySeriesPutAMonthLaterIsStillThatWeekday() {
+        // The second Tuesday of December to January's, five weeks on: from 13 October that is a third Tuesday.
+        val text = timed(secondTuesdays, only(secondTuesdays, "2026-12-08"), Scope.ALL, "2027-01-12", minute(9))
+        assertTrue(text, text.contains("BYDAY=2TU"))
+        assertEquals("2026-12-08T09:00", starts(text, "2026-10-01", "2026-12-31").first())
     }
 
     @Test

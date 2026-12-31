@@ -6,9 +6,11 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.time.zone.ZoneRules
 import java.util.Locale
 
@@ -129,7 +131,7 @@ object RepeatRules {
      * The day a monthly rule on one weekday by its place ([isMonthlyWeekday]: BYDAY=2TU, -1FR) falls
      * on in [month], or null when that month has no such day (a fifth).
      */
-    fun monthlyWeekdayIn(rule: String, month: java.time.YearMonth): LocalDate? {
+    fun monthlyWeekdayIn(rule: String, month: YearMonth): LocalDate? {
         val m = MONTHLY_WEEKDAY.matchEntire(partsOf(rule)["BYDAY"] ?: return null) ?: return null
         val ordinal = m.groupValues[1].toInt()
         val weekday = DayOfWeek.of(DAY_CODES.indexOf(m.groupValues[2].uppercase()) + 1)
@@ -141,18 +143,57 @@ object RepeatRules {
     }
 
     /**
-     * The last date on or before [until] of a series on such a [rule] ([monthlyWeekdayIn]) that
-     * starts on [first], every INTERVAL months; null when none is.
+     * How a series with one date in each of its months - monthly on a date or on a weekday by its
+     * place, or yearly - moves when one of its dates goes from [from] to [to] (the laptop's
+     * monthlyMove): so many months on, to the day [rule] names there. Null for any other series.
+     *
+     * Moved by as many days instead, "the 28th" since June, its December date put on 2 January,
+     * began on 3 July and went on with the 3rd: months differ in length.
      */
-    fun lastMonthlyWeekday(rule: String, first: LocalDate, until: LocalDate): LocalDate? {
-        val interval = partsOf(rule)["INTERVAL"]?.toLongOrNull()?.takeIf { it >= 1 } ?: 1
-        var month = java.time.YearMonth.from(first)
-        var last: LocalDate? = null
-        while (!month.atDay(1).isAfter(until)) {
-            monthlyWeekdayIn(rule, month)?.takeIf { !it.isBefore(first) && !it.isAfter(until) }?.let { last = it }
-            month = month.plusMonths(interval)
-        }
-        return last
+    fun monthMove(stored: String, rule: String, from: LocalDate, to: LocalDate): MonthMove? {
+        val was = monthGrid(stored, from) ?: return null
+        val moved = forMovedStart(rule, from, to)
+        val now = monthGrid(moved, to) ?: return null
+        if (partsOf(stored)["FREQ"] != partsOf(moved)["FREQ"]) return null
+        val step = (partsOf(moved)["INTERVAL"]?.toLongOrNull()?.takeIf { it >= 1 } ?: 1) * (if (partsOf(moved)["FREQ"] == "YEARLY") 12 else 1)
+        val months = ChronoUnit.MONTHS.between(YearMonth.from(from), YearMonth.from(to))
+        val nearest = Math.floorMod(months, step).let { if (it > step / 2) it - step else it }
+        // One that starts whole periods later is on the same dates.
+        val dates = if (Math.abs(ChronoUnit.DAYS.between(from, to)) < 28) months else nearest
+        return MonthMove(moved, step, months, dates, was, now)
+    }
+
+    /** Where a series on [rule] has its date of a month (null: that month has none), when [day] is one of them and each month has one at most. */
+    private fun monthGrid(rule: String, day: LocalDate): ((YearMonth) -> LocalDate?)? {
+        if (isMonthlyWeekday(rule)) return { m: YearMonth -> monthlyWeekdayIn(rule, m) }.takeIf { it(YearMonth.from(day)) == day }
+        val parts = partsOf(rule)
+        val yearly = parts["FREQ"] == "YEARLY"
+        if (!yearly && parts["FREQ"] != "MONTHLY" || parts.keys.any { it in setOf("BYDAY", "BYSETPOS", "BYYEARDAY", "BYWEEKNO") }) return null
+        if (parts["BYMONTHDAY"] != null && parts["BYMONTHDAY"] != day.dayOfMonth.toString()) return null
+        if (parts["BYMONTH"] != null && (!yearly || parts["BYMONTH"] != day.monthValue.toString())) return null
+        return { m -> if (day.dayOfMonth <= m.lengthOfMonth()) m.atDay(day.dayOfMonth) else null }
+    }
+
+    /** A move made by [monthMove]; [rule] names the days moved to. */
+    class MonthMove internal constructor(
+        val rule: String,
+        private val step: Long,
+        private val months: Long,
+        private val dates: Long,
+        private val was: (YearMonth) -> LocalDate?,
+        private val now: (YearMonth) -> LocalDate?,
+    ) {
+        /** The series' first date moved: the first of its months to have the day (28 April moved to the 31st begins in May), eight years on at most for 29 February. */
+        fun first(day: LocalDate): LocalDate? = generateSequence(YearMonth.from(day).plusMonths(months)) { it.plusMonths(step) }.take(12).firstNotNullOfOrNull(now)
+
+        /** A deleted or changed date moved; in a month without the day, its last. */
+        fun date(day: LocalDate): LocalDate = YearMonth.from(day).plusMonths(dates).let { now(it) ?: it.atEndOfMonth() }
+
+        /** The day the series ends on, moved with the last date it has from [first] to [until]; null when it has none. */
+        fun end(first: LocalDate, until: LocalDate): LocalDate? =
+            generateSequence(YearMonth.from(first)) { it.plusMonths(step) }.takeWhile { !it.atDay(1).isAfter(until) }
+                .mapNotNull(was).lastOrNull { !it.isBefore(first) && !it.isAfter(until) }
+                ?.let { YearMonth.from(it).plusMonths(months) }?.let { now(it) ?: it.atEndOfMonth() }
     }
 
     /** Which of [monthlyChoices] a monthly [r] is: a fifth weekday is written as the last (see [rule]). */
@@ -212,7 +253,7 @@ object RepeatRules {
      * A rule that doesn't name the old start's day is left as it is.
      */
     fun forMovedStart(rule: String, from: LocalDate, to: LocalDate): String {
-        val days = java.time.temporal.ChronoUnit.DAYS.between(from, to).toInt()
+        val days = ChronoUnit.DAYS.between(from, to).toInt()
         if (days == 0 || !Regex("^[A-Z0-9=;,+-]+$", RegexOption.IGNORE_CASE).matches(rule)) return rule
         val parts = rule.split(';').map { it.substringBefore('=').uppercase() to it.substringAfter('=', "") }.toMutableList()
         fun value(key: String) = parts.firstOrNull { it.first == key }?.second
@@ -276,7 +317,7 @@ object RepeatRules {
     fun untilForMovedStart(rule: String, from: LocalDateTime, to: LocalDateTime, fromRules: ZoneRules, toRules: ZoneRules): String {
         val shift = java.time.Duration.between(from, to)
         if (shift.isZero && fromRules == toRules) return rule
-        val days = java.time.temporal.ChronoUnit.DAYS.between(from.toLocalDate(), to.toLocalDate())
+        val days = ChronoUnit.DAYS.between(from.toLocalDate(), to.toLocalDate())
         return UNTIL_PART.replace(rule) { m ->
             val lead = m.groupValues[1]
             val date = m.groupValues[2]
@@ -310,7 +351,7 @@ object RepeatRules {
      * of day of the month for a monthly one, and of date in the year for a yearly one.
      */
     fun datesShift(stored: String, rule: String, from: LocalDate, to: LocalDate): Long {
-        val days = java.time.temporal.ChronoUnit.DAYS.between(from, to)
+        val days = ChronoUnit.DAYS.between(from, to)
         val parts = partsOf(rule)
         val names = listOf("BYDAY", "BYMONTHDAY", "BYMONTH", "BYYEARDAY", "BYWEEKNO", "BYSETPOS").any { it in parts }
         if (names && namedDays(rule) == namedDays(stored)) return 0
@@ -323,7 +364,7 @@ object RepeatRules {
             "DAILY" -> within(interval)
             "WEEKLY" -> within(7 * interval)
             "MONTHLY" -> (to.dayOfMonth - from.dayOfMonth).toLong()
-            "YEARLY" -> to.withYear(from.year).takeIf { it.month == to.month }?.let { java.time.temporal.ChronoUnit.DAYS.between(from, it) } ?: days
+            "YEARLY" -> to.withYear(from.year).takeIf { it.month == to.month }?.let { ChronoUnit.DAYS.between(from, it) } ?: days
             else -> days
         }
     }
