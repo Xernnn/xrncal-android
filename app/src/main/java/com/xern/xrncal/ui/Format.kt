@@ -71,7 +71,7 @@ object Format {
     /** `Mon 24 Nov`. */
     fun dayShort(d: LocalDate): String = "${d.dayOfWeek.getDisplayName(TextStyle.SHORT, L)} ${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.SHORT, L)}"
 
-    /** The editor's date: `Tue 24 Nov`, with the year when it isn't this year's. */
+    /** The editor's date, and a search result's: `Tue 24 Nov`, with the year when it isn't this year's. */
     fun editorDay(d: LocalDate, today: LocalDate): String = dayShort(d) + if (d.year == today.year) "" else " ${d.year}"
 
     /** A zone by its place: `Ho Chi Minh`, `Indiana/Knox`; `UTC` as it is. */

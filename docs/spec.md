@@ -692,7 +692,7 @@ the wallpaper, and its bar has no colour of its own. In this order:
 One Calendar's **Future** and **Past** tabs: Future lists each matching event at its next date,
 soonest first, however far ahead (up to 1.2.2 it looked two years ahead, so an event planned
 further off was in neither tab); Past at its last date before now, latest first, as far back as
-Options' history.
+Options' history. A date in another year than this one has its year.
 
 ### 11. Options
 
